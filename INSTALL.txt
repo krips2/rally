@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.7 — invitation-only groups
+RALLY — installable static PWA, v1.8 — player, session and group deletion
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -34,3 +34,36 @@ installation and cross-network WebRTC tests still need to be performed.
 GITHUB PAGES
 ------------
 Create a public repository, e.g. rally. Extract and upload ALL files (including .nojekyll, index.html, sw.js, manifest.webmanifest, assets/, icons) at its root. In GitHub: Settings > Pages > Deploy from a branch > main > / (root) > Save. The URL is https://USERNAME.github.io/rally/. If .nojekyll is missing after upload, create an empty file named .nojekyll at the repository root. Install from the HTTPS URL. Do not upload group backups or private invitation secrets to the public repository. Export a backup before switching website origins; imported history does not restore the old device signing identity.
+
+PLAYER, SESSION AND GROUP MANAGEMENT
+-----------------------------------
+Group & settings > Manage players: delete unused players, or remove players
+from open/future sessions while preserving their locked matches and past
+rankings. Removing an existing member blocks that device identity from making
+new changes but does not revoke the group's shared secret or stop someone
+with the invitation from joining with a new identity. A new private group
+with a fresh secret is required for cryptographic access revocation.
+
+Session cards, the session lobby and Matches include a delete action for the
+creator or group administrator. Confirm to delete the entire session, including
+all games and scores, and exclude it from aggregate rankings.
+
+Leave group (this device) deletes the group's local key and records, leaving
+other devices unchanged. Confirm after exporting any important unsynced data.
+A valid invitation and reachable peer or backup are required to rejoin and
+recover records.
+
+Delete group for everyone writes a signed deletion that hides the group and
+all its sessions, matches and rankings. Hidden deleted groups continue syncing
+while Rally is open so that offline updated members receive the deletion later.
+These are logical deletions in a replicated append-only log, not remote
+secure erasure of old copies or backups. At least one device with the deletion
+must be online and reachable. Concurrent changes are resolved deterministically
+in logical event order.
+
+New groups restrict group administration to the creator's signing identity.
+Older groups permit any active trusted member to manage them. Update every
+device before using deletion or joining new groups; older app versions do not
+recognize the new creator-bound group IDs or deletion events. All 18 automated
+model/signature tests and a desktop browser test of the local deletion flows
+passed. Cross-device testing on physical iPhone and Android remains pending.
