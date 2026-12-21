@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.8 — player, session and group deletion
+RALLY — installable static PWA, v1.9 — live match team overrides
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -64,6 +64,26 @@ in logical event order.
 New groups restrict group administration to the creator's signing identity.
 Older groups permit any active trusted member to manage them. Update every
 device before using deletion or joining new groups; older app versions do not
-recognize the new creator-bound group IDs or deletion events. All 18 automated
+recognize the new creator-bound group IDs or deletion events. All 22 automated
 model/signature tests and a desktop browser test of the local deletion flows
 passed. Cross-device testing on physical iPhone and Android remains pending.
+
+LIVE MATCH TEAM OVERRIDES
+-------------------------
+Any active group member can tap Edit teams on any unscored match in a live
+session, even if not in that session's player roster. Select four distinct
+players from the existing session roster, two per side. Choosing a player
+already in another spot swaps the players; choosing a resting player makes
+a substitution. Resting players update automatically. Other rounds retain
+their generated teams, so manual changes can affect rotation fairness.
+
+Team overrides and scores are signed, synchronized events. Scores are tied
+to the lineup revision that was shown when they were entered. The first
+valid concurrent edit of a revision wins in logical event order. A score
+accepted first locks the teams; an update against an obsolete lineup is
+rejected and the submitting device displays a conflict notice. Review the
+match before re-entering scores. Scored matches and ended sessions do not
+allow team editing. Every participating device should update before using
+manual team selection. Desktop browser tests verified swapping, bench
+substitution, recording the correct teams' score, and locking scored teams.
+Physical cross-device sync remains to be tested.
