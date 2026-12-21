@@ -1,0 +1,36 @@
+RALLY — installable static PWA, v1.7 — invitation-only groups
+----------------------------------
+Deploy all files in this archive together at one HTTPS URL. No server-side code,
+database, environment variables, service accounts or API keys are required.
+For desktop local development/testing you can serve the files on localhost,
+e.g. python3 -m http.server 8080. A plain file:// URL is not suitable for
+service workers or reliable WebRTC. Mobile installs require HTTPS.
+
+On iPhone: open the hosted URL in Safari and use Share > Add to Home Screen.
+On Android: open the hosted URL in Chrome and choose Install app.
+Install first and then create/join the group on the home-screen app, since
+browser and installed-app storage can be separate on some devices.
+
+Create a group or try the local demo. All matches are doubles: exactly two players per team and one team score. Session names combine the chosen local weekday and period, such as Monday Evening or Saturday Morning. The default tracks scheduled date/time changes until you enter a custom name. The creator may end a session at any time; scored matches remain in rankings, unscored matches are marked not played, and scoring is locked. Sync all scores before ending; update every device for early-end support. New sessions allow 4–8 players and always use one court. Choose the number of rounds or use the suggested defaults for equal games per player. One match per round, with four playing and the rest waiting. Matches automatically shows the next unscored round, including the names of resting players. Old sessions retain their configuration and history. Update all participating devices to the new version. Every member of a winning pair receives the win and team points in their individual rankings. All groups are invitation-only. In Join group, enter your name and paste the
+invite link or code given to you by a member. No public group directory or
+advertisements are used. Share invitations only with trusted players. If you
+used the public discovery release, update all devices (close and reopen the
+app while online). Previously issued invitations and existing memberships
+remain valid; if a formerly discoverable group's secret must be replaced,
+create a fresh private group.
+For peer sync, both devices must open Rally on the same group and
+remain online long enough for a connection and data exchange.
+
+Signaling: public Nostr relays via Trystero.
+STUN: public Google, Cloudflare and Twilio services.
+TURN: deliberately disabled. Some restricted network pairings may not work.
+No group records are stored on a server; each device holds its own IndexedDB.
+Export backups periodically. A backup restores records and group access,
+but not the original player's device-specific identity key.
+
+Automated model/signature tests and production build passed. Physical iOS/Android
+installation and cross-network WebRTC tests still need to be performed.
+
+GITHUB PAGES
+------------
+Create a public repository, e.g. rally. Extract and upload ALL files (including .nojekyll, index.html, sw.js, manifest.webmanifest, assets/, icons) at its root. In GitHub: Settings > Pages > Deploy from a branch > main > / (root) > Save. The URL is https://USERNAME.github.io/rally/. If .nojekyll is missing after upload, create an empty file named .nojekyll at the repository root. Install from the HTTPS URL. Do not upload group backups or private invitation secrets to the public repository. Export a backup before switching website origins; imported history does not restore the old device signing identity.
