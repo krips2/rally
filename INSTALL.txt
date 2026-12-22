@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.11.0 — 22 December 2026
+RALLY — installable static PWA, v1.12.1 — 22 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -22,7 +22,7 @@ remain online long enough for a connection and data exchange.
 
 Signaling: public Nostr relays via Trystero.
 STUN: public Google, Cloudflare and Twilio services.
-TURN: deliberately disabled. Some restricted network pairings may not work.
+TURN: public fallback (enabled by default). Change it in Connection settings.
 No group records are stored on a server; each device holds its own IndexedDB.
 Keep more than one member synced. An ordinary group backup restores records and group access but not the signing key. Member-approved recovery preserves the existing player ID without needing a backup. Optional encrypted identity recovery files are also available.
 
@@ -107,7 +107,7 @@ privileges for that group. Repeat for each group. A recovered key is
 different from the old phone's key. The old key is retired for subsequent
 events in the group's merged logical history, not remotely erased. The
 shared invite secret remains unchanged. A member with the event history
-must be online and directly reachable (no TURN). Unsynced lost records
+must be online and reachable via WebRTC (optional TURN). Unsynced lost records
 cannot be recovered.
 
 Optional: Group & settings > Profile recovery > Create encrypted recovery
@@ -145,7 +145,7 @@ settings > Linked devices > Manage linked devices > Approve a new device.
 Scan the pairing QR (or paste the copied pairing code), enter the same
 passphrase, and connect. Compare the displayed verification codes, check
 the confirmation and approve. The link code expires after ten minutes.
-Both devices must have Rally open and connect directly over the internet.
+Both devices must have Rally open and connect over the internet (optional TURN).
 
 Each linked device generates a distinct key. It becomes authorized to act
 as the same stable player in all currently accessible non-demo groups,
@@ -174,4 +174,48 @@ pairing QR and signed-record transfer, atomic import, and simulated
 two-peer approval/transfer/acknowledgement. Desktop browser verified the
 new device QR, passphrase and verification-code screens, as well as the
 approval controls. Physical iPhone/Android/laptop direct internet pairing
-and sync remain to be tested. No TURN server is enabled.
+and sync remain to be tested. TURN was disabled in v1.11.0.
+
+
+VERSION 1.12.0 — OPTIONAL TURN FALLBACK
+--------------------------------------
+Update all devices. Verify Rally v1.12.1 on the home page. Use the same
+existing HTTPS URL; do not uninstall or clear your browser storage.
+
+On each device, open Connection settings from the welcome screen, Group &
+settings, or the Link existing profile dialog. Public TURN fallback (Open Relay) is selected automatically unless a
+preference was previously saved. Use Test TURN relay to check access.
+Restart profile linking using a fresh QR code and one-time passphrase.
+For ordinary group sync, keep both devices open and use Sync now.
+
+As of v1.12.1 Public TURN fallback is the default. Normal WebRTC ICE can use either
+direct candidates or TURN candidates; direct connections are preferred.
+The public preset uses the provider's documented shared static-auth
+service on ports 80/443 and anonymous short-lived credentials generated
+locally. Availability is best effort. If it fails, use Custom TURN
+fallback and paste your own provider-issued ICE server JSON containing
+TURN URLs, username and credential. Do NOT paste a private API key.
+Settings are device-local and are not synced or included in backups.
+Provider information: https://www.metered.ca/tools/openrelay/
+
+Test TURN relay checks whether a relay candidate can be obtained, NOT
+whether another device can connect. Group settings and profile linking
+show Direct, via TURN, or unknown connection routes where ICE stats are
+available. TURN relays encrypted WebRTC traffic, not a central database;
+the relay operator can observe connection metadata and traffic volume.
+At least one other peer with the records must remain online.
+
+All 39 automated tests and production build passed. Desktop preview
+verified the settings UI, saving and reconnecting, and pairing settings
+access. The preview browser did not obtain a public relay candidate;
+physical phone/laptop cross-network connectivity still needs testing.
+
+
+VERSION 1.12.1 — PUBLIC TURN ON BY DEFAULT
+------------------------------------------
+No setup is needed on devices without a saved network preference; public
+TURN fallback is automatically enabled on upgrade and fresh installs.
+Explicitly saved Direct only or Custom TURN settings are retained.
+Direct connections remain preferred, and TURN is optional in settings.
+All 39 automated tests and production build passed. Physical cross-network
+TURN connectivity is still unverified; the public service is best effort.
