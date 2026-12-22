@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.15.0 — 22 December 2026
+RALLY — installable static PWA, v1.15.1 — 22 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -268,3 +268,12 @@ counts. All participants must update to v1.15.0 before using these features.
 Replace files at the same GitHub Pages URL, then close and reopen Rally
 online until the home page displays v1.15.0. Do not clear local storage or
 uninstall. Physical cross-network sync testing is still required.
+
+V1.15.1 — BEER OWED
+------------------
+Rankings > Beer owed shows how many beers each player owes each beer winner.
+Choose All time or Session, and Everyone or Involving me. Reciprocal hits
+remain separate and the app does not track settlements. Correcting a match
+updates the totals. The label is Body hits. Existing v1.15.0 match data works
+without migration. Upload this build to the same GitHub Pages URL, then close
+and reopen the installed app while online to update.
