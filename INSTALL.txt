@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.12.1 — 22 December 2026
+RALLY — installable static PWA, v1.13.0 — 22 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -179,7 +179,7 @@ and sync remain to be tested. TURN was disabled in v1.11.0.
 
 VERSION 1.12.0 — OPTIONAL TURN FALLBACK
 --------------------------------------
-Update all devices. Verify Rally v1.12.1 on the home page. Use the same
+Update all devices. Verify Rally v1.13.0 on the home page. Use the same
 existing HTTPS URL; do not uninstall or clear your browser storage.
 
 On each device, open Connection settings from the welcome screen, Group &
@@ -219,3 +219,22 @@ Explicitly saved Direct only or Custom TURN settings are retained.
 Direct connections remain preferred, and TURN is optional in settings.
 All 39 automated tests and production build passed. Physical cross-network
 TURN connectivity is still unverified; the public service is best effort.
+
+
+VERSION 1.13.0 — GROUP PLAYER DIRECTORY
+--------------------------------------
+Open the Players tab on the phone or desktop, tap the Players count on
+the Sessions home page, or use Group & settings > View players. Every
+authorized group member can look up active members and guests, including
+players who have never played a match. Search by name (case insensitive).
+You can see the member/guest/creator role and your own profile.
+The roster shows records known to the current device, and the sync
+status / last exchange. Use Sync now while another member is online;
+additional players appear as their records arrive.
+Only administrators can manage/remove players. Historical scores
+and rankings are unchanged. Public TURN remains on by default.
+All 40 automated tests and the production build passed. The desktop
+browser verified a regular member's read-only directory, a creator's
+management access, the home and settings shortcuts, the eight-player
+demo roster, and search/clear/empty results. Physical mobile and
+cross-network TURN sync remain unverified.
