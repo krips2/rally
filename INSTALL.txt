@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.14.0 — 22 December 2026
+RALLY — installable static PWA, v1.15.0 — 22 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -252,3 +252,19 @@ of group backup or linked-device transfer. Physical cross-network testing
 is still required. To upgrade your existing GitHub Pages PWA, replace the
 static build files at the same HTTPS URL without clearing site data, then
 close and reopen Rally online until the home page displays v1.14.0.
+
+VERSION 1.15.0 — Any joined member can start; net and beer points
+The session creator or any active joined member can start an open session
+with four or more players. Existing creator-only finish/deletion permissions
+are unchanged. If concurrent offline starts conflict, only the accepted
+schedule can receive results; sync and review matches before scoring.
+Expand Net & beer points when recording/editing the score. Enter each
+player's net points and choose beer winner, player hit, and count for each
+body-hit pair. These counts do not add to the doubles score. Edits merge
+per field and never add duplicate points on repeated sync. Leaderboard >
+Net & beer points shows net points, beers won, and body hits received for
+the selected session or all time. Old matches without tracking contribute no
+counts. All participants must update to v1.15.0 before using these features.
+Replace files at the same GitHub Pages URL, then close and reopen Rally
+online until the home page displays v1.15.0. Do not clear local storage or
+uninstall. Physical cross-network sync testing is still required.
