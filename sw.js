@@ -1,1 +1,62 @@
-const CACHE="rally-c93ce8f8052b";const FILES=["./","./assets/index-Bq9g4iB_.css","./assets/index-DiwengwN.js","./icon-192.png","./icon-512.png","./icon-maskable.png","./index.html","./manifest.webmanifest"];self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("rally-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET"||new URL(r.url).origin!==self.location.origin)return;if(r.mode==="navigate"){e.respondWith(caches.match(new URL("./index.html",self.registration.scope)).then(c=>c||fetch(r)));return;}e.respondWith(caches.match(r).then(c=>c||fetch(r)));});
+const RELEASE="1.15.2";
+const SCOPE=self.registration.scope;
+const CACHE_PREFIX="rally-v2-"+encodeURIComponent(SCOPE)+"-";
+const CACHE=CACHE_PREFIX+"ba8d8e1b0cd3";
+const INDEX=new URL("index.html",SCOPE).href;
+const VERSION=new URL("version.json",SCOPE);
+const FILES=["assets/index-G8wJTs1M.js","assets/index-KOfFEbzE.css","icon-192.png","icon-512.png","icon-maskable.png","index.html","manifest.webmanifest","version.json"];
+self.addEventListener("install",event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    // A partial deployment or stale HTTP response must never replace a
+    // working offline copy. addAll is atomic and reload bypasses HTTP cache.
+    await cache.addAll(FILES.map(file=>new Request(new URL(file,SCOPE),{cache:"reload",credentials:"same-origin"})));
+    const index=await cache.match(INDEX);
+    if(!index||!(await index.text()).includes('name="rally-version" content="'+RELEASE+'"')){
+      await caches.delete(CACHE);
+      throw new Error("Rally shell version does not match the service worker");
+    }
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener("activate",event=>{
+  event.waitUntil((async()=>{
+    const keys=await caches.keys();
+    // Older workers used unscoped caches; leave those alone, since another
+    // Rally installation on the same origin may still need them.
+    await Promise.all(keys.filter(key=>key.startsWith(CACHE_PREFIX)&&key!==CACHE).map(key=>caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+async function fresh(request){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),4500);
+  try{return await fetch(request,{cache:"no-store",signal:controller.signal});}
+  finally{clearTimeout(timer);}
+}
+self.addEventListener("fetch",event=>{
+  const request=event.request,url=new URL(request.url);
+  if(request.method!=="GET"||url.origin!==self.location.origin||!url.href.startsWith(SCOPE))return;
+  if(url.pathname===VERSION.pathname){
+    // An update check must not read an old cached version.
+    event.respondWith(fresh(request));
+    return;
+  }
+  if(request.mode==="navigate"){
+    event.respondWith((async()=>{
+      // Give online launches a chance to load a newly published shell without
+      // waiting for service-worker activation. Reject host error/placeholder HTML.
+      try{
+        const response=await fresh(INDEX);
+        if(response.ok&&(await response.clone().text()).includes('name="rally-version" content="'))return response;
+      }catch{}
+      const cached=await (await caches.open(CACHE)).match(INDEX);
+      return cached||fetch(request);
+    })());
+    return;
+  }
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE);
+    return await cache.match(request)||fetch(request);
+  })());
+});
