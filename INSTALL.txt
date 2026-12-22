@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.13.0 — 22 December 2026
+RALLY — installable static PWA, v1.14.0 — 22 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -238,3 +238,17 @@ browser verified a regular member's read-only directory, a creator's
 management access, the home and settings shortcuts, the eight-player
 demo roster, and search/clear/empty results. Physical mobile and
 cross-network TURN sync remain unverified.
+
+VERSION 1.14.0 — Named online peers and sync history
+Open the connection status chip, Players > Online peers & sync history, or
+Group & settings > Online peers & sync history. Connected devices show their
+verified player name and device label, plus the latest recorded exchange.
+Update all devices for names; older/unverified peers show as unidentified.
+History begins with this version, tracks completed update checks and new
+records saved on this device, and persists locally for each group. The last
+500 entries are kept; repeated checks in each five-minute interval for the
+same connection are grouped. No server receives the history; it is not part
+of group backup or linked-device transfer. Physical cross-network testing
+is still required. To upgrade your existing GitHub Pages PWA, replace the
+static build files at the same HTTPS URL without clearing site data, then
+close and reopen Rally online until the home page displays v1.14.0.
