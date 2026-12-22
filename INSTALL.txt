@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.9 — live match team overrides
+RALLY — installable static PWA, v1.11.0 — 22 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -11,8 +11,7 @@ On Android: open the hosted URL in Chrome and choose Install app.
 Install first and then create/join the group on the home-screen app, since
 browser and installed-app storage can be separate on some devices.
 
-Create a group or try the local demo. All matches are doubles: exactly two players per team and one team score. Session names combine the chosen local weekday and period, such as Monday Evening or Saturday Morning. The default tracks scheduled date/time changes until you enter a custom name. The creator may end a session at any time; scored matches remain in rankings, unscored matches are marked not played, and scoring is locked. Sync all scores before ending; update every device for early-end support. New sessions allow 4–8 players and always use one court. Choose the number of rounds or use the suggested defaults for equal games per player. One match per round, with four playing and the rest waiting. Matches automatically shows the next unscored round, including the names of resting players. Old sessions retain their configuration and history. Update all participating devices to the new version. Every member of a winning pair receives the win and team points in their individual rankings. All groups are invitation-only. In Join group, enter your name and paste the
-invite link or code given to you by a member. No public group directory or
+Create a group or try the local demo. All matches are doubles: exactly two players per team and one team score. Session names combine the chosen local weekday and period, such as Monday Evening or Saturday Morning. The default tracks scheduled date/time changes until you enter a custom name. The creator may end a session at any time; scored matches remain in rankings, unscored matches are marked not played, and scoring is locked. Sync all scores before ending; update every device for early-end support. New sessions allow 4–8 players and always use one court. Choose the number of rounds or use the suggested defaults for equal games per player. One match per round, with four playing and the rest waiting. Matches automatically shows the next unscored round, including the names of resting players. Old sessions retain their configuration and history. Update all participating devices to the new version. Every member of a winning pair receives the win and team points in their individual rankings. All groups are invitation-only. In Join group, scan the invitation QR code shown or sent by a member. You can also choose a QR image or enter the invitation code manually. No public group directory or
 advertisements are used. Share invitations only with trusted players. If you
 used the public discovery release, update all devices (close and reopen the
 app while online). Previously issued invitations and existing memberships
@@ -25,15 +24,14 @@ Signaling: public Nostr relays via Trystero.
 STUN: public Google, Cloudflare and Twilio services.
 TURN: deliberately disabled. Some restricted network pairings may not work.
 No group records are stored on a server; each device holds its own IndexedDB.
-Export backups periodically. A backup restores records and group access,
-but not the original player's device-specific identity key.
+Keep more than one member synced. An ordinary group backup restores records and group access but not the signing key. Member-approved recovery preserves the existing player ID without needing a backup. Optional encrypted identity recovery files are also available.
 
 Automated model/signature tests and production build passed. Physical iOS/Android
 installation and cross-network WebRTC tests still need to be performed.
 
 GITHUB PAGES
 ------------
-Create a public repository, e.g. rally. Extract and upload ALL files (including .nojekyll, index.html, sw.js, manifest.webmanifest, assets/, icons) at its root. In GitHub: Settings > Pages > Deploy from a branch > main > / (root) > Save. The URL is https://USERNAME.github.io/rally/. If .nojekyll is missing after upload, create an empty file named .nojekyll at the repository root. Install from the HTTPS URL. Do not upload group backups or private invitation secrets to the public repository. Export a backup before switching website origins; imported history does not restore the old device signing identity.
+Create a public repository, e.g. rally. Extract and upload ALL files (including .nojekyll, index.html, sw.js, manifest.webmanifest, assets/, icons) at its root. In GitHub: Settings > Pages > Deploy from a branch > main > / (root) > Save. The URL is https://USERNAME.github.io/rally/. If .nojekyll is missing after upload, create an empty file named .nojekyll at the repository root. Install from the HTTPS URL. Do not upload group backups or private invitation secrets to the public repository. If switching website origins, recover your profile with a connected trusted member, or use the optional encrypted identity recovery file.
 
 PLAYER, SESSION AND GROUP MANAGEMENT
 -----------------------------------
@@ -87,3 +85,93 @@ allow team editing. Every participating device should update before using
 manual team selection. Desktop browser tests verified swapping, bench
 substitution, recording the correct teams' score, and locking scored teams.
 Physical cross-device sync remains to be tested.
+
+
+VERSION 1.10.1 — PROFILE RECOVERY AND QR INVITATIONS
+--------------------------------------------------
+The home page shows Rally v1.10.1 and the release date. Update all players:
+close/reopen while online and confirm the version before using recovery.
+
+Invite: Group & settings > Invitation QR code. Show, save or share the QR
+image. Join: in the installed app, Join group > Scan QR code or Choose QR
+image; enter invitation code manually if needed. QR encodes the private
+invite, not a public group directory. Only share with trusted players.
+
+Replace your phone: install from the same URL; select Recover my profile
+or Join group > Recover profile. Scan the group's QR from a member, keep
+both updated phones open and connected, select your original name, and
+request recovery. Compare the recovery code with the trusted member;
+they open Review requests and approve after independently verifying you.
+The new device keeps your stable player ID, history, rankings and creator
+privileges for that group. Repeat for each group. A recovered key is
+different from the old phone's key. The old key is retired for subsequent
+events in the group's merged logical history, not remotely erased. The
+shared invite secret remains unchanged. A member with the event history
+must be online and directly reachable (no TURN). Unsynced lost records
+cannot be recovered.
+
+Optional: Group & settings > Profile recovery > Create encrypted recovery
+file; use a strong passphrase and save away from your phone. Restore on
+a fresh installation (or same identity). The file can contain your
+signing key, groups and records. Never publish or share it with others.
+No backup is required for member-approved recovery.
+
+All 28 automated tests passed, including recovery authorization and conflicts,
+stable rankings and ownership, generated QR decoding, encrypted file
+tampering/wrong passwords, and IndexedDB restore. Physical cross-network
+iPhone/Android, camera and recovery tests are still required.
+
+INVITATION DIALOG FIX — v1.10.1
+--------------------------------
+Invite players now opens an invitation dialog every time. Real groups
+show the scannable QR code, visible invitation link, Copy link, Share link,
+and image sharing/saving. The QR is rendered directly from the QR matrix
+so it remains visible even if QR image export fails. Demo groups cannot
+be shared; create a real group or select an existing one. Tested actual
+QR rendering and the Copy link action in the desktop browser for a new
+private test group. QR decoding and all 28 automated tests passed.
+
+
+VERSION 1.11.0 — LINK YOUR OWN DEVICES
+--------------------------------------
+Close/reopen Rally while online, verify the home-screen version v1.11.0,
+and update every participating device before linking or revocation.
+
+On the new laptop, phone or tablet open Rally at your existing HTTPS app
+URL and choose Link existing profile. Give it a device name, set a
+one-time pairing passphrase of at least twelve characters, and generate
+the pairing QR code. On your already authorized phone, go to Group &
+settings > Linked devices > Manage linked devices > Approve a new device.
+Scan the pairing QR (or paste the copied pairing code), enter the same
+passphrase, and connect. Compare the displayed verification codes, check
+the confirmation and approve. The link code expires after ten minutes.
+Both devices must have Rally open and connect directly over the internet.
+
+Each linked device generates a distinct key. It becomes authorized to act
+as the same stable player in all currently accessible non-demo groups,
+preserving historical rankings, sessions and creator privileges. Neither
+phone's private signing key nor the one-time passphrase is sent to a
+server. Both devices remain active and sync with other online peers.
+New groups created or joined after linking can be copied by repeating
+pairing (Group & settings > Linked devices > Link this device / sync
+more groups). A group cannot be linked across different existing player
+profiles: use a fresh installation or browser profile without deleting
+unsynced scores. The automatic pairing transfer supports up to 15 MiB of
+group history. A backup file is not needed for pairing.
+
+Linked devices lists the authorized device keys for the selected group.
+Revoke an individual key from another authorized device. This removes
+its permission in accessible real groups once peers sync; it cannot erase
+records or room secrets already on that device. If all previously linked
+devices are lost, member-approved recovery replaces their entire key
+generation in each group. If another linked device is available, link a
+replacement and revoke only the lost key instead. Optional encrypted
+recovery files remain supported.
+
+Verification: all 33 automated tests passed, covering device authorization,
+creator privileges, rankings, revocation, recovery compatibility, encrypted
+pairing QR and signed-record transfer, atomic import, and simulated
+two-peer approval/transfer/acknowledgement. Desktop browser verified the
+new device QR, passphrase and verification-code screens, as well as the
+approval controls. Physical iPhone/Android/laptop direct internet pairing
+and sync remain to be tested. No TURN server is enabled.
