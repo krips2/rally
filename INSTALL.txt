@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.17.0 — 24 December 2026
+RALLY — installable static PWA, v1.19.0 — 24 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -373,3 +373,86 @@ camera lifecycle, policy/ranking, local pruning and two-peer chunk transfer
 tests (including automatic sync opt-out and digest verification) passed.
 Actual iOS/Android camera, audio recognition, recording container playback
 and real internet peer transfer still require on-court device testing.
+
+v1.18.0 — 24 December 2026 — Feature requests
+---------------------------------------------
+The new Requests tab is a private feedback tracker for the currently selected
+group. It is not a global support ticket service or a public inbox. Any active
+member can submit a feature request, report a bug, or give general feedback.
+Title and details are required (up to 120 and 3,000 characters respectively).
+
+Any active member can triage an existing request, choose a priority (unassigned,
+low, normal, high, urgent), and change its status: New, Triaged, Planned,
+In progress, Implemented, or Rejected. Rejection requires a reason; implementation
+notes (for example, a release version) are optional. Implemented and Rejected
+are closed states and can be reviewed using the Closed filter. Select an open
+status to reopen an item. Priority order places open requests first with the
+highest priority first; ties are newest submission first.
+
+Tap a request to review all details, update triage/priority, or add a comment.
+Comments can be added by any active member to open or closed requests. Each
+comment and triage update shows the group-member identity and timestamp, and
+closed requests remain in the history. The list provides open/closed/all/mine
+filters, text search, category and priority filters, and newest/priority sorting.
+
+Requests, comments and triage changes use the existing signed group events,
+stored in the existing local database and exchanged over the existing P2P
+connection. No new servers or services are required. They work offline and
+synchronize when peers reconnect. Concurrent changes to different fields merge
+independently; conflicting edits to the same field converge using the existing
+logical event clock and event ID order. Guest, removed and revoked-device
+identities cannot author signed request updates. A linked device represents the
+same player identity. Existing group, session, scoring, highlight and fund data
+remain in their previous format. Update all participating devices; older builds
+ignore the new event types. Deploy all included files to the same HTTPS URL.
+
+Checks passed: new event shape validation, deterministic replay, independent
+concurrent updates, comment attribution, open/closed/reopened requests,
+priority ranking, authorization/revocation and old group data compatibility.
+UI component smoke tests and archive integrity checks passed. Real-device
+browser and internet P2P deployment testing remains recommended.
+
+v1.19.0 — 24 December 2026 — Request voting, member filters and duplicate suggestions
+------------------------------------------------------------------------------------
+The Requests tab now supports one retractable upvote per group member on every
+request, including closed requests. Submitting a request does not automatically
+cast a vote. Tap Vote on a request, and tap Voted to withdraw. The request detail
+shows the count and names of voters. Votes belong to the stable group player
+identity (not the device). A linked/recovered device therefore cannot add a
+second vote; concurrent votes from the same identity use the existing logical
+clock and event-ID replay order. Previously cast votes remain as part of the
+shared group history even if a member subsequently leaves or is removed.
+
+The list can be sorted by Priority, Most votes, Newest requests (creation time),
+or Recently updated (including votes, comments and triage). Sorting applies to
+the selected status filter; priority ties use vote count and then recency, and
+vote ties use priority and then recency. Use My votes to see requests you voted on.
+The Member selector filters by the selected member's submissions, votes, or
+comments. Search covers titles, descriptions, member names, request IDs,
+comments, notes, statuses, priorities and types. Multiple search terms may match
+different fields. Existing Open, Closed, All, Mine, priority and type filters
+are retained and can be combined.
+
+When you enter a title or description, the new request form checks locally
+available requests for similar wording, common domain terms and minor typos.
+It shows up to four suggestions, with title, author, status, vote count and
+description preview. Review a suggestion or vote directly from the warning.
+Opening an existing suggestion preserves the new-request draft so that you can
+return to it. If the suggestion is not a duplicate, use Submit new request
+anyway. Closed requests are included in the check. Similarity is a lightweight
+local lexical heuristic, not a semantic AI service; it may miss paraphrases
+or suggest related but distinct requests. Devices can only compare requests
+already synchronized to them; simultaneous offline submissions can still
+create duplicates. No requests are automatically merged, blocked or deleted.
+
+Votes are existing-format signed group events and synchronize through the same
+P2P transport. No external backend or model is required. Update all devices to
+this release for vote synchronization. Existing requests start with zero votes
+unless vote events are present; prior comments, decisions and group data are
+preserved.
+
+Tests: integrated validation, deterministic vote replay (including linked
+devices and withdrawals), concurrent changes, request sorting, member filters,
+multi-field search, duplicate suggestion fixtures, component smoke checks and
+archive/asset validation passed. Physical-device browser and live internet
+P2P behavior should still be checked during deployment.
