@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.15.2 — 22 December 2026
+RALLY — installable static PWA, v1.16.0 — 23 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -11,7 +11,7 @@ On Android: open the hosted URL in Chrome and choose Install app.
 Install first and then create/join the group on the home-screen app, since
 browser and installed-app storage can be separate on some devices.
 
-Create a group or try the local demo. All matches are doubles: exactly two players per team and one team score. Session names combine the chosen local weekday and period, such as Monday Evening or Saturday Morning. The default tracks scheduled date/time changes until you enter a custom name. The creator may end a session at any time; scored matches remain in rankings, unscored matches are marked not played, and scoring is locked. Sync all scores before ending; update every device for early-end support. New sessions allow 4–8 players and always use one court. Choose the number of rounds or use the suggested defaults for equal games per player. One match per round, with four playing and the rest waiting. Matches automatically shows the next unscored round, including the names of resting players. Old sessions retain their configuration and history. Update all participating devices to the new version. Every member of a winning pair receives the win and team points in their individual rankings. All groups are invitation-only. In Join group, scan the invitation QR code shown or sent by a member. You can also choose a QR image or enter the invitation code manually. No public group directory or
+Create a group or try the local demo. All matches are doubles: exactly two players per team and one team score. Session names combine the chosen local weekday and period, such as Monday Evening or Saturday Morning. The default tracks scheduled date/time changes until you enter a custom name. Any active group member may start or end a session (starting requires at least four players); a member need not be playing. Any active member may end a session at any time; scored matches remain in rankings, unscored matches are marked not played, and scoring is locked. Sync all scores before ending; update every device for early-end support. New sessions allow 4–8 players and always use one court. Choose the number of rounds or use the suggested defaults for equal games per player. One match per round, with four playing and the rest waiting. Matches automatically shows the next unscored round, including the names of resting players. Old sessions retain their configuration and history. Update all participating devices to the new version. Every member of a winning pair receives the win and team points in their individual rankings. All groups are invitation-only. In Join group, scan the invitation QR code shown or sent by a member. You can also choose a QR image or enter the invitation code manually. No public group directory or
 advertisements are used. Share invitations only with trusted players. If you
 used the public discovery release, update all devices (close and reopen the
 app while online). Previously issued invitations and existing memberships
@@ -43,7 +43,7 @@ with the invitation from joining with a new identity. A new private group
 with a fresh secret is required for cryptographic access revocation.
 
 Session cards, the session lobby and Matches include a delete action for the
-creator or group administrator. Confirm to delete the entire session, including
+creator only under the new permission policy. Confirm to delete the entire session, including
 all games and scores, and exclude it from aggregate rankings.
 
 Leave group (this device) deletes the group's local key and records, leaving
@@ -283,7 +283,7 @@ V1.15.2 — RELIABLE APP UPDATES
 Upload all files, including version.json, sw.js, index.html, .nojekyll and
 assets/, to the same HTTPS location. Publish all files together. Check the
 GitHub Pages deployment has succeeded and visit version.json under your
-existing Pages URL to verify the hosted version. It should report 1.15.2.
+existing Pages URL to verify the hosted version. It should report the uploaded app version (v1.16.0 in this archive).
 Existing installs need to receive the new service worker once. Leave Rally
 open online, then close and reopen. The new app has Check for updates next
 to the version; use Reload app once an update is ready, after saving edits.
@@ -291,3 +291,32 @@ The new app checks automatically while open and when returning to foreground.
 Do not remove the installed app or clear website data; doing so can erase
 local profiles and unsynced records. The update itself does not clear these.
 The Beer owed table columns now say Owed by and Owed to.
+
+
+V1.16.0 — SESSION CONTROLS AND BALL FUND
+---------------------------------------
+Only the session creator may delete a session. Any active group member
+can start an open session once at least four players are ready and can end
+it at any time. Sync recorded scores before ending. Existing historical
+deletions and historical permission events are preserved. Upgrade all
+devices before using the new rules; old versions do not understand them.
+
+Open the Ball fund tab. Each group has a shared INR ledger:
+- Add contribution: select a member and enter the amount in rupees.
+- Record purchase: enter total cost and number of individual balls added.
+  A zero-cost purchase records donated or existing stock.
+- Record usage: count each ball once when it leaves unused stock.
+Entries include date, optional note and recording member. Cash and stock
+balances and per-member contributions are calculated automatically. Any
+member can edit or confirm voiding an entry; voids remain in ledger history.
+Negative totals warn about missing or inconsistent records, not silently
+discard legitimate offline entries. Separate manual duplicate entries
+must be corrected or voided. The ledger syncs peer-to-peer with group
+records and is included in backups. It does not actually hold or transfer
+money, and usage is entered explicitly rather than inferred from matches.
+
+Install all files (including version.json and sw.js) at the same HTTPS
+URL. All 60 automated tests and the production build passed, including
+permissions, signed replication and ledger totals; the local demo was
+tested with a contribution, purchase and usage. Real-device peer sync
+still needs to be verified. Do not clear website data or uninstall.
