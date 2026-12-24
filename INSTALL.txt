@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.16.0 — 23 December 2026
+RALLY — installable static PWA, v1.17.0 — 24 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -320,3 +320,56 @@ URL. All 60 automated tests and the production build passed, including
 permissions, signed replication and ledger totals; the local demo was
 tested with a contribution, purchase and usage. Real-device peer sync
 still needs to be verified. Do not clear website data or uninstall.
+
+v1.17.0 — 24 December 2026 — Rally highlights (experimental audio detection)
+------------------------------------------------------------------------
+Update every participating device to this release. The same GitHub Pages URL
+and existing IndexedDB group/session/signing-key records are retained; no
+reset, reinstall or new invitation is required. Deploy ALL files, including
+the additional hashed highlights module and service worker, in one commit.
+
+1. Open a live, unscored match and select Record rallies > Start recording.
+   Allow the camera and microphone only after the players consent. Place the
+   device on a tripod facing the whole court. Keep the app foregrounded and
+   the phone awake; another member may score from their own device. Camera
+   and microphone are never automatically started. Stop recording explicitly
+   at the end of the match (recording also stops on backgrounding or closure).
+   The microphone detector counts abrupt broadband impulses with debounce
+   and estimates the end of a rally from silence; this is NOT a trained
+   pickleball sound classifier. Bounces, claps, neighboring courts and quiet
+   hits can lead to false counts. Use +/-1 hit or End rally while recording.
+   Recording uses independent playable media segments with a small rolling
+   pre-roll; supported MIME types are chosen by the browser. Continuous
+   match footage is not retained. Segments are limited to 96 MiB.
+2. In Highlights or Group & settings > Highlight settings, any active
+   group member can change the group's minimum qualifying hits (12 default)
+   and legendary minimum (21 default). Rule changes sync as signed group
+   events, using existing deterministic event ordering. They apply to
+   future recordings; a previously legendary clip is never downgraded.
+   The group retains the highest ten qualifying NON-LEGENDARY clips across
+   all sessions (descending hit count, descending capture time, then
+   deterministic clip ID). Lower-ranked regular clip bytes are automatically
+   pruned; metadata is kept for deterministic reconciliation. Legendary
+   clips are separate and have no automatic retention count limit.
+3. Automatic video sync is ON by default, per device. Disable it in
+   Highlight settings to stop both sending and receiving clip bytes; metadata
+   and scores continue to sync. Clip transfer uses the existing authorized
+   WebRTC data channel, chunked transfer with SHA-256 verification, and
+   retries with online authenticated peers. No new server, cloud storage,
+   AI model or backend is required. Existing discovery/STUN/TURN services
+   and preferences remain unchanged. Both devices need Rally open and an
+   available internet connection. Public TURN may relay encrypted bytes if
+   configured; large clips can consume mobile data and relay bandwidth.
+4. Tap Play clip or Save / share in Highlights. Videos are separate from
+   the JSON score/identity backup; export irreplaceable clips to Files or
+   Photos and let them replicate to multiple peers. Nothing in browser
+   storage guarantees preservation through device loss, browser eviction,
+   or clearing its data. Explicit group leave removes local clip files.
+   A legacy Rally device will not process the new highlight record types;
+   upgrade all devices before testing this feature.
+
+Testing: syntax and archive integrity checks plus simulated audio-transient,
+camera lifecycle, policy/ranking, local pruning and two-peer chunk transfer
+tests (including automatic sync opt-out and digest verification) passed.
+Actual iOS/Android camera, audio recognition, recording container playback
+and real internet peer transfer still require on-court device testing.
