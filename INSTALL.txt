@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.19.0 — 24 December 2026
+RALLY — installable static PWA, v1.22.0 — 26 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -456,3 +456,190 @@ devices and withdrawals), concurrent changes, request sorting, member filters,
 multi-field search, duplicate suggestion fixtures, component smoke checks and
 archive/asset validation passed. Physical-device browser and live internet
 P2P behavior should still be checked during deployment.
+
+v1.20.0 — 25 December 2026 — On-device visual rally detection
+------------------------------------------------------------
+Match recording still requires an explicit Start recording tap and camera and
+microphone permission. Audio + video is the new default; select Audio only in
+Highlight settings or in the recorder to use the original detector. This setting
+and ball colour (yellow/green, orange, white, or motion only) are device-local,
+not group-wide settings. Existing microphone preferences are retained.
+
+Place the phone on a tripod with the whole court in frame and enough light.
+During recording, choose Select court area and drag a rectangle around all four
+players and the playing area; this restricts analysis, not the recorded video.
+Use full frame clears the crop. Recheck the crop when moving or rotating the
+phone. The most recently selected crop is remembered on the device.
+
+The existing sound detector proposes paddle-hit candidates. A reduced canvas
+image (maximum long side 192 pixels, up to ~12 frames/second) is compared with
+the preceding frame for localized motion. The optional colour cue looks for a
+small moving ball-coloured patch. Each sound is checked against nearby frames,
+with a delay of about 190 ms. A reliable still court around the sound rejects
+the candidate; nearby court motion supports it. Missing, stalled, poorly lit or
+ambiguous frames fall back to audio, not zero hits. Visual cues alone never
+count a hit. The recorder displays supported, ignored and audio-fallback
+sound totals, plus possible moving ball-colour cues. Counts remain estimates;
+manual corrections are available, including in audio-only mode.
+
+No AI model, cloud processing, new connection service, or additional image
+upload is needed. Frame analysis runs on the recording phone. Existing selected
+video clips may sync with authorized online peers, using the existing video sync
+setting. Retention, shared thresholds, clip signatures and player records are
+unchanged. This is a simple noise-reduction heuristic, not precise ball tracking:
+movement on court can corroborate unrelated sounds, and distant or blurred
+balls may be missed. Adjacent courts, shadows and camera shake can affect
+counts. Turn off visual assistance if it undercounts on your court. Keep Rally
+open and visible while recording.
+
+Tests: synthetic pixel fixtures for motion, ball colour, still scenes, broad
+lighting changes and uncertain frames; mocked camera/microphone recorder loop,
+mode and crop changes, fallback, manual changes, final clip saving and retention.
+Physical iOS and Android camera testing and real-match accuracy/battery testing
+are still needed. Deploy all files together, including the new vision module.
+
+v1.21.0 — 26 December 2026 — Data integrity, diagnostics and daily sync reminders
+-------------------------------------------------------------------------------
+Open the sync indicator / Online peers & sync history, or Group settings >
+Data health & diagnostics. The new panel distinguishes locally verified records,
+journal copies, historical exact peer matches and missing/conflicting data.
+The first launch migrates existing signed records into the recovery journal;
+there is no schema-version change. Strict IndexedDB durability is requested.
+The event and its local repair-journal copy are stored in the same transaction
+and verified after commit. This is not two physically independent devices.
+
+Rally verifies the record and its signature before copying it, recovers a
+missing or damaged copy from a valid remaining copy, and preserves unresolved
+conflicts rather than choosing or deleting a valid signed record. The group
+catalog is also mirrored to recover a missing group entry. A separate bounded
+localStorage witness remembers previously observed IDs and a high-water count;
+unexplained missing IDs/count or conflicting records pause local edits. A peer
+sync or verified backup restore is still allowed. Reaching 24,000 witnessed IDs
+limits the independent ID-list check; the count and journal checks remain.
+Intentional group removal from this device explicitly removes its journal,
+catalog and witness; intentional signed group/session deletion still replays.
+If both browser stores are cleared or the device is lost, they cannot restore
+anything on their own. Synchronize to another device and keep private exports
+outside Rally. The supplied checks cannot guarantee against all data loss.
+
+Sync now reports request IDs (shortened in logs), inventory counts, records
+actually committed and read back, duplicate/invalid/conflicting records, transfer
+timeouts, stale ACKs, missing batches, connection errors and exact SHA-256
+fingerprints over the sorted signed record identifiers/signatures. A receipt
+requires a complete, count- and digest-checked transfer or matching inventory
+and a verified active peer identity. A matching peer receipt is historical
+evidence, not proof the other device still has its copy. Old builds can exchange
+records but do not provide v2 digest receipts. Update all members. Rally retries
+while online and after returning to the foreground. Existing 100,000-record
+inventory ceiling is now reported as an error rather than silently ignoring it.
+Transfers remain on the existing WebRTC architecture.
+
+The local diagnostic history holds the most recent 1,600 entries; export JSON
+for troubleshooting. It does not contain invitation secrets, identity private
+keys, score payloads, messages, IP addresses or TURN credentials. It does include
+timestamps, partial peer/group IDs, counts and errors. Keep exported logs private.
+Storage estimation and an optional persistence request are available; browsers
+can deny persistence or erase an origin, so this is not a backup guarantee.
+
+Group JSON exports have record counts and a checksum. Restore validates the
+entire backup before a single atomic merge, never overwrites a different
+valid signed record, and can repair a damaged copy with verified backup data.
+An export can be marked partial during an integrity incident to salvage records.
+Group backups do not contain video bytes or your identity signing key. Use the
+existing encrypted recovery export for identity and save important videos to
+Photos/Files. The video integrity check hashes retained files; bad copies are
+excluded from inventory while kept locally until a verified replacement arrives.
+If a new video was stored but its signed metadata could not be published, its
+bytes are kept under Highlights > Locally preserved, not yet published, where
+you can retry publication or export the video. Intended top-ten retention and
+legendary status are unchanged.
+
+Daily sync: in Data health, choose a time (default 8:00 PM device-local time),
+export the recurring calendar reminder (.ics) and have all members import the
+same file. The reminder is a daily ten-minute UTC window starting at the chosen
+local time; it does not launch the app. Members open Rally and keep it visible.
+A user-initiated 10-minute screen wake lock is available when the browser supports
+it and can release when the app is hidden. A PWA cannot reliably launch itself
+on all iOS/Android devices at a fixed time; use reminders or an always-open peer.
+No new server or push platform is involved.
+
+Tests: synthetic journal migration, missing primary/journal copies, corrupt
+records, unknown missing records, peer/backup recovery, same-ID conflict
+preservation, backup checksum rejection, independent witness, catalog recovery,
+higher count/ID witness behavior, authenticated matching receipts, stale and
+incomplete transfers, checksum rejection, legacy compatibility, calendar output,
+video read-back, damage exclusion and replacement, and asset integrity. These
+used mocked IndexedDB and transport plus pure module fixtures; real phone storage,
+browser lifecycle and Internet P2P fault-injection tests remain necessary.
+
+v1.21.1 — 26 December 2026 — Export all sync logs
+------------------------------------------------
+Tap the sync indicator (online peers / looking for peers / offline) and select
+Export all sync logs at the top of the panel. The same action is available in
+Group settings > Data & installation, and on welcome, membership removal,
+profile recovery and startup screens so even a user unable to join can report
+a problem. No connection is required. On supported phones, tap Share report
+to open the system file-sharing dialog and choose the developer or a messaging
+app. Download JSON is always offered; desktop browsers request a download
+automatically when native file sharing is not available.
+
+The timestamped JSON report includes every retained device-wide diagnostic log
+entry (not restricted by active group or visible filter), all retained sync
+history for all groups, current connection counts/routes, pseudonymous peer and
+device references, integrity counts/checksums, recent peer matching receipts,
+backup status, storage health, app version, basic OS/browser versions and
+read failures. A random local diagnostic installation ID helps distinguish
+reports from different devices. No group/player names, secret invitation
+codes, signing keys, scores, chat/feature request contents, video bytes, exact
+IP addresses, raw WebRTC candidates, TURN credentials or raw browser URLs are
+included. The report is prepared locally; exporting does not upload or clear
+logs. Share it privately with the developer.
+
+Previously expired entries cannot be recreated: normal persisted diagnostics
+retain the latest 1,600 entries, and the separate sync history retains the
+latest 500 aggregated activity entries per group. Recoverable memory-only
+diagnostics are included if persistence failed, and the report flags read
+errors and potential truncation. Intentional group removal deletes its local
+history but remaining diagnostic events are included. If a group database
+read fails or times out, the report still includes what was readable, including
+in-memory diagnostics. Data integrity and P2P synchronization are unchanged.
+
+Tests: multi-group history and logs, removed-group entries, privacy allow-list,
+stable local diagnostic ID, file name/schema, memory-only fallback, failed
+catalog/count reads and export UI wiring. Actual platform share-sheet behaviour
+still needs physical iPhone/Android testing.
+
+
+v1.22.0 — 26 December 2026 — Record fingerprints and conflict-resolution diagnostics
+---------------------------------------------------------------------------------
+Tap the sync indicator > Export all sync logs, or Group settings > Data & installation. The existing JSON export
+now uses rally-sync-report-v2. Ask each affected device to export before resetting,
+clearing site data, or rejoining a group. Compare exports from the same group:
+- records: each retained signed record has a stable pseudonymous recordRef and
+  HMAC-SHA-256 fingerprint of the canonical full envelope, keyed by the existing
+  group secret. The same group record produces the same digest on every device.
+  Neither the secret nor the signed envelope is exported. A missing group key is
+  explicitly reported; references and copy status remain available.
+- primaryFingerprint and journalFingerprint reveal differences between the main
+  database and recovery journal; absent records and missing witness IDs are visible.
+  Inventory is capped at 100,000 unique records per group and marks truncation.
+- replay: deterministic logical-clock / event-ID ordered decisions for schedules,
+  scores, team overrides, per-player stats, session start/end/delete, roster,
+  fund changes, request status/priority/votes/resolution, and recovery decisions.
+  Includes reason and prior / expected / actual record references when applicable.
+  A later correction is not necessarily a concurrent conflict. Identical-clock
+  records use the existing ID ordering; no scoring or merge policy has changed.
+  Up to the latest 30,000 traced decisions per group, with explicit truncation.
+  Replay is reconstructed on export, not a historical packet/arrival sequence.
+- conflictHistory: device-local retained observations of notable replay decisions,
+  incoming record rejection, same-ID conflicts, and primary/journal repair outcomes.
+  Up to 1,200 unique entries across retained groups, with in-memory fallback.
+  Previously observed decisions are deduplicated; time indicates observation, not
+  creation or network arrival. Older history cannot be reconstructed as it happened.
+  If catalog, database or key reads fail, coverage and readErrors indicate limitations.
+
+Nothing is uploaded automatically. No server, new sync dependency, or database
+migration is required. Diagnostics contain pseudonymous operational metadata,
+not raw scores, player names, request text, invite secrets, private keys or TURN
+credentials. Only share exports with a trusted developer. Existing data and
+backup/export features are preserved. Update all devices for comparable logs.
