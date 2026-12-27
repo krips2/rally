@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.23.0 — 27 December 2026
+RALLY — installable static PWA, v1.23.1 — 27 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -689,3 +689,16 @@ threshold and repeated joins, legacy doubles replay and ranking equivalence,
 singles validation/scoring and overrides, edit authorization and preservation
 of request activity, reversed event-order convergence, conflict traces and
 UI element construction. Actual phone/browser P2P testing remains necessary.
+
+
+v1.23.1 — 27 December 2026 — Last synced peer name
+---------------------------------------------------
+* Dashboard shows the date/time and the verified member name of the most
+  recent successful peer exchange for the selected group. Existing locally
+  stored sync history is reused, including when that member is offline.
+* Unidentified exchanges are explicitly labeled; a later identity proof
+  updates the name only for the same connection. Live exchange details
+  remain visible if a history write fails. Never-synced, demo and unavailable
+  history states remain distinct.
+* No changes to scoring, event schema, peer protocol or data storage keys.
+  Existing clients remain compatible and no data migration is needed.
