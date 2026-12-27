@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.23.2 — 27 December 2026
+RALLY — installable static PWA, v1.23.3 — 27 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -717,3 +717,14 @@ v1.23.2 — 27 December 2026 — Storage in MB
   data and synchronization protocols are unchanged. Fix highlights module
   import to share the current diagnostics module and include all transitive
   dependencies in the offline service-worker cache.
+
+
+v1.23.3 — 27 December 2026 — Storage only in sync settings
+---------------------------------------------------------
+* Remove the browser storage line from the dashboard. Version and last
+  synced time/member remain unchanged.
+* Storage usage and estimated quota remain in MB under Online peers &
+  sync history > Data health. Estimates refresh when that panel opens,
+  on return to the foreground, and once per minute while visible.
+* No changes to storage keys, byte counts, video retention, scoring,
+  sync logs export format or P2P protocol. No migration required.
