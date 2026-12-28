@@ -728,3 +728,32 @@ v1.23.3 — 27 December 2026 — Storage only in sync settings
   on return to the foreground, and once per minute while visible.
 * No changes to storage keys, byte counts, video retention, scoring,
   sync logs export format or P2P protocol. No migration required.
+
+
+v1.23.4 — 28 December 2026 — Full peer data recovery
+---------------------------------------------------
+* Online peers & sync history now offers Full data recovery: select a
+  verified connected member, confirm, then download the complete signed
+  group history rather than requesting only missing event IDs.
+* Both devices must run 1.23.4 or later for the full recovery handshake.
+  Ordinary sync remains compatible with older clients. A recovery source
+  must pass its local data-health audit and supply a matching full count
+  and digest. The receiver verifies every signature, unique IDs, complete
+  digest, and both device memberships before replacing local data.
+* Rebuilds only the current group's primary event store, repair journal,
+  integrity high-water mark and witness. Keeps identity, invite, settings,
+  other groups and sync history. No group or event deletion is sent to peers.
+* The previous primary and journal are archived in the same atomic
+  storage transaction; download the latest pre-reset archive from the
+  recovery panel. It contains the private group invite and is intended
+  for diagnosis, not normal backup import. Export a standard group backup
+  before recovery if unsynced edits may need to be recovered.
+* Cancellation, connection loss, invalid/incomplete/outdated responses
+  and transaction failures preserve existing records. Normal sync resumes
+  afterward; separately stored highlight videos follow existing media sync
+  and retention policies. Selected peer data is not necessarily globally
+  newest: choose a trusted member with the correct history.
+* Regression tests exercise actual signed event and recovery logic with
+  simulated transport and transactional storage (Node). Run
+  node tests/peer-recovery.test.mjs. Physical device/WebRTC testing remains
+  necessary.
