@@ -1,10 +1,10 @@
-const RELEASE="1.23.3";
+const RELEASE="1.23.4";
 const SCOPE=self.registration.scope;
 const CACHE_PREFIX="rally-v2-"+encodeURIComponent(SCOPE)+"-";
-const CACHE=CACHE_PREFIX+"3eff8778cd97";
+const CACHE=CACHE_PREFIX+"0ac32f1147b2";
 const INDEX=new URL("index.html",SCOPE).href;
 const VERSION=new URL("version.json",SCOPE);
-const FILES=["assets/rally-guard-05c67ddbee.js","assets/rally-vision-0a37528ec8.js","assets/feature-requests-e819bc3116.js","assets/highlights-62fece7de0.js","assets/index-b34f24fa5b.js","assets/index-53cd3c55eb.css","icon-192.png","icon-512.png","icon-maskable.png","index.html","manifest.webmanifest","version.json"];
+const FILES=["assets/rally-guard-05c67ddbee.js","assets/rally-vision-0a37528ec8.js","assets/feature-requests-e819bc3116.js","assets/highlights-62fece7de0.js","assets/index-c4572c5fe1.js","assets/index-53cd3c55eb.css","icon-192.png","icon-512.png","icon-maskable.png","index.html","manifest.webmanifest","version.json"];
 self.addEventListener("install",event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);

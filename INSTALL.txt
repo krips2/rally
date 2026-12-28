@@ -728,3 +728,42 @@ v1.23.3 — 27 December 2026 — Storage only in sync settings
   on return to the foreground, and once per minute while visible.
 * No changes to storage keys, byte counts, video retention, scoring,
   sync logs export format or P2P protocol. No migration required.
+
+
+v1.23.4 — 28 December 2026 — Automatic full peer data recovery
+-------------------------------------------------------------
+* Online peers & sync history now offers Full data recovery: confirm the
+  reset; Rally automatically probes verified connected peers for a healthy
+  record count and digest, without downloading every peer's full history.
+* Selects the healthy peer with the largest signed-record count. For equal
+  counts, prefers a digest reported by more connected devices and uses a
+  stable tie-break. A peer is not a central authority; the best available
+  snapshot may not contain all recent updates. If a candidate disconnects,
+  times out or provides an invalid snapshot, try the next suitable peer.
+* Both devices must run 1.23.4 or later for the recovery handshake.
+  Ordinary sync remains compatible with older clients. A recovery source
+  must pass its local data-health audit and supply a matching full count
+  and digest. The receiver verifies every signature, unique IDs, full
+  snapshot digest, and both device memberships before replacing local data.
+* Rebuilds only the current group's primary event store, repair journal,
+  integrity high-water mark and witness. Keeps identity, invite, settings,
+  other groups and sync history. No group or event deletion is sent to peers.
+* The previous primary and journal are archived in the same atomic
+  storage transaction; download the latest pre-reset archive from the
+  recovery panel. It contains the private group invite and is intended
+  for diagnosis, not normal backup import. Export a standard group backup
+  before recovery if unsynced edits may need to be recovered.
+* Normal differential sync resumes with all peers after a successful or
+  unsuccessful recovery. A stale but complete peer snapshot is a starting
+  point, not the final group history: missing signed records are merged
+  when other devices connect, including devices that were offline at reset.
+  Separate highlight video data follows existing media sync and retention
+  policies. Existing valid same-ID conflicts remain visible in Data health.
+* Cancellation, connection loss, invalid/incomplete/outdated responses,
+  no healthy peer, and transaction failures preserve existing records
+  until some suitable peer's full snapshot is verified and saved.
+* Regression tests include multiple candidates, count and digest ranking,
+  fallback and later normal catch-up after an older recovery snapshot.
+  Run node tests/peer-recovery.test.mjs. Simulated transport and storage
+  use actual event signatures/replay; physical phone, IndexedDB and
+  WebRTC validation remains necessary.
