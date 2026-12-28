@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.23.5 — 28 December 2026
+RALLY — installable static PWA, v1.23.6 — 28 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -780,3 +780,6 @@ wait must be present in the incoming history. Export a group backup before
 queuing if you have earlier unsynced edits that you may need to recover.
 Failed attempts stay queued. The reset and removal of the pending request
 commit together. Recovery sources running 1.23.4 remain compatible.
+
+v1.23.6 — 28 December 2026 — Shorter match labels
+* Rename the dashboard, session progress and leaderboard labels to Matches. Counts still use completed matches.
