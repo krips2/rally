@@ -77,28 +77,28 @@ const result=await (async()=>{
  const begin=()=>engine.recover(),set=mode=>sources.get("peer-one").mode=mode;
  const unchanged=async()=>{const data=await rallyRaw(group.id);return data.length===3&&data.some(e=>e.id===stale.id)&&!data.some(e=>e.id===good.id)&&!await sa(rallyResetBackupKey(group.id))};
  for(const fault of ["partial","checksum","old","legacy-transfer","duplicate","invalid","unhealthy","missing-membership","probe-unhealthy","probe-count","probe-digest"]){
- set(fault);await begin();await until(()=>state.recovery?.phase==="error",fault);
- assert(fault+" leaves local data untouched",await unchanged());
+ set(fault);await begin();await until(()=>state.recovery?.phase==="waiting",fault);
+ assert(fault+" leaves local data untouched",await unchanged());await engine.cancelRecovery();
  }
- set("probe-hold");await begin();engine.cancelRecovery();assert("cancel during peer discovery leaves local data untouched",await unchanged()&&state.recovery.phase==="error");
+ set("probe-hold");await begin();await engine.cancelRecovery();assert("cancel during peer discovery leaves local data untouched",await unchanged()&&state.recovery.phase==="cancelled");
  set("hold");await begin();await until(()=>state.recovery?.phase==="receiving"&&request?.requestId,"auto selects sole healthy peer");
  assert("uses empty inventory addressed to automatically selected peer",request.ids.length===0&&sent.findLast(s=>s.name==="inventory-v1"&&s.msg.recovery).opts.target==="peer-one");
  // Attempt to edit during recovery is refused.
  let blocked=false;try{await ia(me,group.id,"guest",{id:"g_new",name:"New"})}catch{blocked=true}
  assert("blocks local edits during recovery",blocked);
- engine.cancelRecovery();await until(()=>state.recovery?.phase==="error","cancel");
+ await engine.cancelRecovery();await until(()=>state.recovery?.phase==="cancelled","cancel");
  assert("cancel leaves original rows",await unchanged());
  // Late batches for this request must never be merged.
  await emit("records-v1",{requestId:request.requestId,recovery:true,events:snapshot});
  assert("late abandoned batches ignored",await unchanged());
  set("hold");await begin();await until(()=>state.recovery?.phase==="receiving","disconnect active");connected.delete("peer-one");events.leave({peerId:"peer-one"});
- await until(()=>state.recovery?.phase==="error","disconnect");
- assert("disconnect leaves original rows",await unchanged());
+ await until(()=>state.recovery?.phase==="waiting","disconnect");
+ assert("disconnect leaves original rows",await unchanged());await engine.cancelRecovery();
  connected.add("peer-one");events.join({peerId:"peer-one"});await until(()=>state.onlinePeers?.[0]?.identity,"reauthenticate");
  // Force a global primary-key collision in another group. Transaction rolls back.
- await zt.events.add({...good,group:other.id});set("valid");await begin();await until(()=>state.recovery?.phase==="error","transaction failure");
+ await zt.events.add({...good,group:other.id});set("valid");await begin();await until(()=>state.recovery?.phase==="waiting","transaction failure");
  assert("failed atomic write leaves old history and archive untouched",await unchanged());
- assert("different group collision remains untouched",(await zt.events.get(good.id)).group===other.id);
+ assert("different group collision remains untouched",(await zt.events.get(good.id)).group===other.id);await engine.cancelRecovery();
  await zt.events.delete(good.id);
  set("valid");await begin();await until(()=>state.recovery?.phase==="done","successful rebuild");
  const finalRows=await rallyRaw(group.id),journal=await rallyJournal(group.id),archive=await sa(rallyResetBackupKey(group.id));
@@ -152,8 +152,8 @@ const result=await (async()=>{
  assert("equal counts prefer digest agreement rather than a minority history",downloaded.length===1&&downloaded[0].opts.target!=="peer-one"&&await RallyGuard.digestRecords(await rallyRaw(group.id))===mediumDigest);
  // Reject source without a compatible/healthy offer; no data mutation.
  for(const src of sources.values())src.mode="probe-unhealthy";
- mark=sent.length;await begin();await until(()=>state.recovery?.phase==="error","no healthy peers");
- assert("no healthy peers means no snapshot requested and no data replaced",!sent.slice(mark).some(e=>e.name==="inventory-v1"&&e.msg.recovery)&&await RallyGuard.digestRecords(await rallyRaw(group.id))===mediumDigest);
+ mark=sent.length;await begin();await until(()=>state.recovery?.phase==="waiting","no healthy peers");
+ assert("no healthy peers means no snapshot requested and no data replaced",!sent.slice(mark).some(e=>e.name==="inventory-v1"&&e.msg.recovery)&&await RallyGuard.digestRecords(await rallyRaw(group.id))===mediumDigest);await engine.cancelRecovery();
  // A clean reset may legitimately be based on a stale source. A better
  // peer joining afterward must contribute missing signed events via ordinary
  // differential sync, without another recovery or replacing the archive.
@@ -170,6 +170,30 @@ const result=await (async()=>{
  assert("later-connected peer restores missing updates via normal sync",sent.slice(mark).some(e=>e.name==="inventory-v1"&&!e.msg.recovery&&e.opts.target==="peer-three")&&!sent.slice(mark).some(e=>e.name==="inventory-v1"&&e.msg.recovery));
  assert("catch-up grows primary and repair journal without another reset",await RallyGuard.digestRecords(await rallyJournal(group.id))===newestDigest&&(await sa(rallyHighKey(group.id)))===newest.length&&!(await rallyAudit(group.id,true)).blocked&&(await sa(rallyResetBackupKey(group.id))).requestId===resetArchive.requestId);
  sources.get("peer-three").serveNormal=false;
+ // Queue when every peer is offline, then restart the engine and reconnect.
+ await engine.close();connected.clear();
+ const key="pending-peer-rebuild-v1:"+group.id;
+ let online=false;
+ const reopen=()=>x3(group,s=>state=s,async()=>{refresh++},{mode:"off"},{roomFactory:()=>room,rtcConfigFor:async()=>({}),isOnline:()=>online,queuePollMs:40,recoveryRetryMs:120,recoveryProbeMs:100,recoveryTransferMs:350,intervalMs:60000});
+ let queued=reopen();await queued.recover();await until(()=>state.recovery?.phase==="waiting","offline queue");
+ assert("offline request persists without changing group history",!!await sa(key)&&await RallyGuard.digestRecords(await rallyRaw(group.id))===newestDigest);
+ await queued.cancelRecovery();assert("offline cancel clears persistent request",!await sa(key));
+ await queued.recover();await queued.close();state={};queued=reopen();
+ await until(()=>state.recovery?.phase==="waiting","load pending recovery after restart");
+ assert("pending reset survives reopening",!!await sa(key));
+ const localEdit=await ia(me,group.id,"guest",{id:"g_after",name:"Added while waiting"});
+ assert("edits remain available while queued",(await sa(key)).edits.includes(localEdit.id));
+ online=true;set("probe-unhealthy");connected.add("peer-one");
+ await until(()=>state.recovery?.message?.includes("No healthy"),"unhealthy peer ignored");
+ assert("unhealthy peer leaves reset queued",!!await sa(key));
+ set("valid");await until(()=>state.recovery?.message?.includes("Recent local edits"),"protect queued edit");
+ assert("older snapshot cannot overwrite a new local edit",!!await zt.events.get(localEdit.id)&&!!await sa(key));
+ sources.get("peer-one").records=[...newest,localEdit];
+ await until(()=>state.recovery?.phase==="done","healthy retry succeeds");
+ assert("automatic retry completes and consumes request",!await sa(key)&&!!await zt.events.get(localEdit.id));
+ const archiveId=(await sa(rallyResetBackupKey(group.id))).requestId;
+ await queued.close();state={};queued=reopen();await sleep(250);
+ assert("completed recovery does not repeat on restart",!await sa(key)&&(await sa(rallyResetBackupKey(group.id))).requestId===archiveId);
  // Corrupt both physical copies: source refuses both the probe and data transfer.
  await zt.events.delete(good.id);await zt.meta.delete("integrity-journal-v1:"+group.id+":"+good.id);
  const badReq="b".repeat(32),check=sent.length;
@@ -177,5 +201,5 @@ const result=await (async()=>{
  assert("unhealthy source refuses to advertise incomplete history",sent.slice(check).some(e=>e.name==="recover-v1"&&e.msg.requestId===badReq&&e.msg.healthy===false));
  await emit("inventory-v1",{ids:[],requestId:badReq,protocol:2,recovery:true,manifestCount:0,manifestDigest:await RallyGuard.digestRecords([])});
  assert("unhealthy source refuses incomplete history",sent.slice(check).some(e=>e.name==="sync-ack-v1"&&e.msg.requestId===badReq&&e.msg.recoveryError==="unhealthy-source"));
- await engine.close();return results;
+ await queued.close();return results;
 })();console.log(result.map(x=>"PASS "+x).join("\n"));} catch(e){console.error(e);process.exitCode=1} finally {await fs.unlink(testPath).catch(()=>{});process.exit(process.exitCode||0)}
