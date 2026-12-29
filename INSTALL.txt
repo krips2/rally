@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.23.6 — 28 December 2026
+RALLY — installable static PWA, v1.23.7 — 29 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -11,7 +11,7 @@ On Android: open the hosted URL in Chrome and choose Install app.
 Install first and then create/join the group on the home-screen app, since
 browser and installed-app storage can be separate on some devices.
 
-Create a group or try the local demo. Choose singles (one player per side) or doubles (two players per side), with one final score per side. Session names combine the chosen local weekday and period, such as Monday Evening or Saturday Morning. The default tracks scheduled date/time changes until you enter a custom name. Any active group member may start or end a session (starting requires at least two players for singles or four for doubles); a member need not be playing. Any active member may end a session at any time; scored matches remain in rankings, unscored matches are marked not played, and scoring is locked. Sync all scores before ending; update every device for early-end support. New doubles sessions allow 4–8 players; singles sessions allow 2–8 players. Both use one court. Choose the number of rounds or use the suggested defaults for equal games per player. One match per round, with two playing in singles or four in doubles and the rest waiting. Matches automatically shows the next unscored round, including the names of resting players. Old sessions retain their configuration and history. Update all participating devices to the new version. Every member of a winning pair receives the win and team points in their individual rankings. All groups are invitation-only. In Join group, scan the invitation QR code shown or sent by a member. You can also choose a QR image or enter the invitation code manually. No public group directory or
+Create a group or try the local demo. Choose singles (one player per side) or doubles (two players per side), with one final score per side. Session names combine the chosen local weekday and period, such as Monday Evening or Saturday Morning. The default tracks scheduled date/time changes until you enter a custom name. Any active group member may start or end a session (starting requires at least two players for singles or four for doubles); a member need not be playing. Any active member may end a session at any time; scored matches remain in rankings, unscored matches are marked not played, and scoring is locked. Sync all scores before ending; update every device for early-end support. New doubles sessions allow 4–8 players; singles sessions allow 2–8 players. Both use one court. Choose the number of rounds or use the suggested defaults for equal games per player. One match per round, with two playing in singles or four in doubles and the rest waiting. Matches lists all rounds in order, with a shortcut to the current round during play. Old sessions retain their configuration and history. Update all participating devices to the new version. Every member of a winning pair receives the win and team points in their individual rankings. All groups are invitation-only. In Join group, scan the invitation QR code shown or sent by a member. You can also choose a QR image or enter the invitation code manually. No public group directory or
 advertisements are used. Share invitations only with trusted players. If you
 used the public discovery release, update all devices (close and reopen the
 app while online). Previously issued invitations and existing memberships
@@ -783,3 +783,12 @@ commit together. Recovery sources running 1.23.4 remain compatible.
 
 v1.23.6 — 28 December 2026 — Shorter match labels
 * Rename the dashboard, session progress and leaderboard labels to Matches. Counts still use completed matches.
+
+v1.23.7 — 29 December 2026 — Session matches and separate leaderboards
+* Matches shows every round and court in order. Jump to the current round
+  during live play. Unplayed matches remain visible after an early finish.
+* Switch between Doubles and Singles on the leaderboard. Each has its own
+  all-time and session results, player stats, attendance, awards and beer
+  balances. Opening rankings from a session selects its format and session.
+* Existing sessions without a format choice remain in Doubles. No stored
+  scores, player identities or sync records are changed by this update.
