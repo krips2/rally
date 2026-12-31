@@ -6,6 +6,8 @@ const schema=readFileSync(new URL('../migrations/0001_rally_sync.sql',import.met
 sql.exec(schema);sql.exec(schema);
 const enrollment=readFileSync(new URL('../migrations/0002_automatic_enrollment.sql',import.meta.url),'utf8');
 sql.exec(enrollment);sql.exec(enrollment);
+const exchange=readFileSync(new URL('../migrations/0003_device_exchange.sql',import.meta.url),'utf8');
+sql.exec(exchange);sql.exec(exchange);
 export const env={
   LIMITER:{limit:async()=>({success:true})},
   DB:{

@@ -1,6 +1,6 @@
 # Rally Cloudflare sync backend
 
-Rally v1.25.0 uses this Worker and D1 for optional asynchronous sync. Enrollment is per group and device. Local records and WebRTC continue independently.
+Rally v1.26.0 uses this Worker and D1 for optional asynchronous sync. Enrollment is per group and device. Local records and WebRTC continue independently.
 
 Keep GitHub Pages on `main`. The Worker entry point is `src/worker.mjs`. Wrangler ignores the static app files inherited from the website branch. Keep this branch separate from the website.
 
@@ -40,7 +40,15 @@ On the original group creator device, open Group & settings → Cloud sync → T
 
 Enrollment is open to any creator of a valid Rally group. The signature proves control of the creator key but does not establish a real-world identity. An individual can have multiple keys. The service allows up to 50 new enrollments in total, 10 per creator, 32 device identities per group including revoked devices, 10,000 records and 5 MiB of encoded ciphertext per group. Pre-existing enrollments are exempt from these new caps. Repeated event IDs do not consume extra storage. A quota failure rolls back the whole affected request. These are resource limits, not billing guarantees. Check Cloudflare usage and capacity regularly. Pausing leaves the stored records and enrollment in place.
 
-Other devices still need an approval from the cloud owner. Verify the player and device before releasing the encrypted approval. Keep independent local backups.
+### Automatic device exchange
+
+Migration 0003 adds a separate request table and expiry, capacity and revocation controls. After deploying, verify that /health shows deviceExchange as true. The owner and player should both use v1.26.0 or later. Manual pairing remains available for older versions.
+
+1. An active player chooses Turn on. Rally saves a fresh, non-exportable ECDH private key on that device and sends a signed public request. The signing key is separate. This request alone gives no read or write access to group records.
+2. When the owner next syncs the group, Rally verifies each request against the local active device roster, the signature, the group and the expiration time. A successful grant registers the device and queues a signed encrypted response in the same transaction. The plaintext group keys stay on the devices.
+3. The player opens the group again. Rally verifies the owner's signed reply, checks the device and request nonce, decrypts the keys and verifies a group record before turning sync on. Acknowledgement clears the response. Uncollected requests expire after seven days, with cleanup on access. Each group has at most 64 pending or uncollected entries. An opted-in player can retry on later visits.
+
+The owner must already know the player device from group membership. New or recovered devices may need peer sync. Membership becomes the trust boundary for cloud access. Keep invites private and review the roster. The owner must sync to process grants and removals. A paused owner cannot do either. Confirmed device removals trigger revocation and key rotation. A missing local record alone does not trigger permanent revocation. Explicitly revoked identities cannot request access again. Prior downloads cannot be erased. Keep independent local backups.
 
 ### Groups without a recorded creator
 
@@ -55,6 +63,10 @@ Use GET /health or a signed JSON POST. OPTIONS supports browser preflight. All o
 | Route | Data fields | Result |
 |---|---|---|
 | /v1/groups | pub, optional suffix or legacy ID with keyTag | Verify the signed creator claim or an approved legacy owner, then return the group epoch |
+| /v1/exchange | pub, request, until | Post a signed request or retrieve a reply on the same device |
+| /v1/exchange/cancel | pub, request | Withdraw or acknowledge the matching request |
+| /v1/devices/pending | empty | Owner fetches pending requests and active cloud IDs |
+| /v1/devices/grant | pub, request, reply, epoch | Owner atomically registers the device and stores the encrypted reply |
 | /v1/devices/register | pub (approved device public JWK) | Owner registers one device |
 | /v1/devices/revoke | device (full signing key ID) | Owner revokes one device and advances the epoch once |
 | /v1/sync/push | events (1–16 sealed records) | Per-event stored, duplicate or conflict receipt |

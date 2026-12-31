@@ -1,6 +1,6 @@
 // Rally Cloudflare relay v1. Web Crypto + D1, no external runtime packages.
 const utf = new TextEncoder();
-const routes = new Set(['groups','devices/register','devices/revoke','sync/push',
+const routes = new Set(['groups','exchange','exchange/cancel','devices/pending','devices/grant','devices/register','devices/revoke','sync/push',
   'sync/pull','sync/verify','sync/rebuild']);
 const keyId = /^[a-f0-9]{64}$/;
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',utf.encode(text))),
@@ -67,9 +67,15 @@ async function sync(req,env,url,route) {
   const now=Math.floor(Date.now()/1000);
   check(Math.abs(ts-now)<=120,'clock_skew',401);
   const creating=route==='groups',admin=route.startsWith('devices/');
+  const pairing=route==='exchange'||route==='exchange/cancel';
   const signature=decode(req.headers.get('X-Rally-Signature'),86);
   let identity,access;
-  if(creating) {
+  if(pairing){
+    fields(data,['pub','request','until']);
+    identity=await pubKey(data.pub);
+    check(typeof data.request==='string'&&data.request.length>=100&&data.request.length<=2048&&/^R1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]{86}$/.test(data.request));
+    if(route==='exchange')check(integer(data.until)&&data.until>now&&data.until<=now+604920);
+  }else if(creating) {
     fields(data,['pub','suffix','keyTag','legacy']);
     identity=await pubKey(data.pub);
   } else {
@@ -99,16 +105,30 @@ async function sync(req,env,url,route) {
     }
     check(proof||legacy?isID(data.keyTag):data.keyTag===undefined);
   }
-  const gate=creating
+  // A signed applicant may only post or collect its own request. Recheck suspension,
+  // recipient revocation and the exact pending request in the same D1 transaction.
+  let gate=pairing
+    ? 'SELECT 1 FROM sync_active_devices WHERE group_id=? AND device_id=owner_id AND owner_id<>? AND NOT EXISTS (SELECT 1 FROM sync_revocations WHERE group_id=? AND device_id=?)'
+    : creating
     ? 'SELECT 1 FROM sync_enrollments WHERE group_id=? AND owner_id=? AND enabled=1'
       +' AND NOT EXISTS (SELECT 1 FROM sync_auto_limits WHERE group_id=? AND (owner_id<>? OR key_tag<>?))'
     : 'SELECT 1 FROM sync_active_devices WHERE group_id=? AND device_id=? AND epoch=?'
       +(admin?' AND owner_id=device_id':'');
+  let target;
+  const extra=pairing?[g,d]:creating?[g,d,data.keyTag||'']:[access.epoch];
+  if(route==='devices/grant'){
+    fields(data,['pub','request','reply','epoch']);
+    target=await pubKey(data.pub);
+    check(data.epoch===access.epoch,'refresh_epoch',409);
+    check(target.id!==d&&typeof data.request==='string'&&data.request.length<=2048&&typeof data.reply==='string'&&data.reply.length>=100&&data.reply.length<=16384&&/^R1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]{86}$/.test(data.reply));
+    gate+=' AND EXISTS (SELECT 1 FROM sync_exchange WHERE group_id=? AND device_id=? AND request=? AND expires_at>? AND reply IS NULL) AND NOT EXISTS (SELECT 1 FROM sync_revocations WHERE group_id=? AND device_id=?)';
+    extra.push(g,target.id,data.request,now,g,target.id);
+  }
   // Recheck permissions inside the same transaction as reads or writes.
   const statements=[
     st('DELETE FROM sync_nonces WHERE rowid IN (SELECT rowid FROM sync_nonces WHERE expires_at<? LIMIT 32)',now),
     st('INSERT INTO sync_nonces(group_id,device_id,nonce,expires_at,allowed) VALUES (?,?,?,?,EXISTS('+gate+'))',
-       g,d,nonce,ts+180,g,d,...(creating?[g,d,data.keyTag||'']:[access.epoch]))
+       g,d,nonce,ts+180,g,d,...extra)
   ];
   if(enroll){
     statements.unshift(
@@ -118,7 +138,25 @@ async function sync(req,env,url,route) {
   }
   const add=(sql,...args)=>statements.push(st(sql,...args));
   let pageSize,head,after,events,device;
-  if(creating) {
+  if(pairing){
+    add('DELETE FROM sync_exchange WHERE group_id=? AND expires_at<=?',g,now);
+    if(route==='exchange/cancel'){
+      add('DELETE FROM sync_exchange WHERE group_id=? AND device_id=? AND request=?',g,d,data.request);
+    }else{
+      add('INSERT INTO sync_exchange(group_id,device_id,request,expires_at) VALUES(?,?,?,?) ON CONFLICT(group_id,device_id) DO UPDATE SET request=excluded.request,expires_at=excluded.expires_at,reply=NULL,reply_epoch=NULL WHERE request<>excluded.request',g,d,data.request,data.until);
+    }
+    add('SELECT reply,reply_epoch FROM sync_exchange WHERE group_id=? AND device_id=? AND request=? AND expires_at>?',g,d,data.request,now);
+  }else if(route==='devices/pending'){
+    fields(data,[]);
+    add('DELETE FROM sync_exchange WHERE group_id=? AND expires_at<=?',g,now);
+    add('SELECT device_id AS device FROM sync_active_devices WHERE group_id=? AND device_id<>owner_id',g);
+    add('SELECT device_id AS device,request FROM sync_exchange WHERE group_id=? AND expires_at>? AND reply IS NULL ORDER BY expires_at LIMIT 64',g,now);
+  }else if(route==='devices/grant'){
+    device=target.id;
+    add('INSERT INTO sync_devices(group_id,device_id,public_jwk,approved_by) VALUES(?,?,?,?) ON CONFLICT(group_id,device_id) DO NOTHING',g,device,target.json,d);
+    add('UPDATE sync_exchange SET reply=?,reply_epoch=? WHERE group_id=? AND device_id=? AND request=?',data.reply,access.epoch,g,device,data.request);
+    add('SELECT 1 AS ok FROM sync_active_devices WHERE group_id=? AND device_id=?',g,device);
+  }else if(creating) {
     add('INSERT INTO sync_groups(group_id,owner_id) VALUES(?,?) ON CONFLICT(group_id) DO NOTHING',g,d);
     add('INSERT INTO sync_devices(group_id,device_id,public_jwk,approved_by) SELECT group_id,owner_id,?,owner_id FROM sync_groups WHERE group_id=? AND owner_id=? ON CONFLICT(group_id,device_id) DO NOTHING',identity.json,g,d);
   } else if(route==='devices/register') {
@@ -166,12 +204,13 @@ async function sync(req,env,url,route) {
     add('SELECT '+columns+(verify?'':',iv,ciphertext,submitted_by AS submittedBy')+
        ' FROM sync_events WHERE group_id=? AND seq>? AND seq<=? ORDER BY seq LIMIT ?',g,after,head,pageSize+1);
   }
-  add('SELECT epoch FROM sync_active_devices WHERE group_id=? AND device_id=?',g,d);
+  if(pairing)add('SELECT epoch,owner_id FROM sync_active_devices WHERE group_id=? AND device_id=owner_id',g);
+  else add('SELECT epoch FROM sync_active_devices WHERE group_id=? AND device_id=?',g,d);
   let rows;
   try {rows=await db.batch(statements);}
   catch(err) {
     const msg=String(err.message);
-    for(const kind of ['owner','group','storage','device']){
+    for(const kind of ['owner','group','storage','device','exchange']){
       if(msg.includes('rally_'+kind+'_limit'))check(false,kind+'_limit',409);
     }
     if(msg.includes('rally_authorized'))check(false,'not_authorized_or_epoch_changed',403);
@@ -182,6 +221,8 @@ async function sync(req,env,url,route) {
   const epoch=rows.at(-1).results[0]?.epoch;
   check(epoch,'not_authorized',403);
   const records=rows.at(-2).results;
+  if(pairing)return {owner:rows.at(-1).results[0].owner_id,epoch,reply:records[0]?.reply_epoch===epoch?records[0].reply:null};
+  if(route==='devices/pending')return {requests:records,registered:rows.at(-3).results.map(row=>row.device),epoch};
   if(creating)return {group:g,owner:d,epoch};
   if(admin) {
     check(records.length,route.endsWith('register')?'device_revoked':'unknown_device',409);
@@ -223,9 +264,9 @@ export default {
       check(res.success,'rate_limited',429);
     }
     if(health){
-      const info=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('sync_groups','sync_devices','sync_events','sync_checkpoints','sync_revocations','sync_nonces','sync_enrollments','sync_active_devices','sync_rotate_epoch','sync_auto_limits','sync_auto_capacity','sync_auto_storage','sync_auto_devices')").first();
-      const ready=info.n===13&&!!env.LIMITER;
-      return reply({status:ready?'healthy':'setup_required',schema:info.n===13,limiter:!!env.LIMITER,version:1,creatorEnrollment:ready},ready?200:503);
+      const info=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('sync_groups','sync_devices','sync_events','sync_checkpoints','sync_revocations','sync_nonces','sync_enrollments','sync_active_devices','sync_rotate_epoch','sync_auto_limits','sync_auto_capacity','sync_auto_storage','sync_auto_devices','sync_exchange','sync_exchange_limit','sync_exchange_revoke')").first();
+      const ready=info.n===16&&!!env.LIMITER;
+      return reply({status:ready?'healthy':'setup_required',schema:info.n===16,limiter:!!env.LIMITER,version:1,creatorEnrollment:ready,deviceExchange:ready},ready?200:503);
     }
     check(env.LIMITER,'limiter_required',503);
     return reply(await sync(request,env,url,route));
