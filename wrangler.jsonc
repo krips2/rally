@@ -1,0 +1,13 @@
+{
+  "name": "rally-sync",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "vars": { "RALLY_ORIGIN": "https://krips2.github.io" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "rally-sync-db", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "12407", "simple": { "limit": 180, "period": 60 } }
+  ]
+}

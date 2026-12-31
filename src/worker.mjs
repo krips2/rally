@@ -1,0 +1,207 @@
+// Rally Cloudflare relay v1. Web Crypto + D1, no external runtime packages.
+const utf = new TextEncoder();
+const routes = new Set(['groups','devices/register','devices/revoke','sync/push',
+  'sync/pull','sync/verify','sync/rebuild']);
+const keyId = /^[a-f0-9]{64}$/;
+const eventId = /^[a-zA-Z0-9_-]{4,128}$/;
+const isID = s => typeof s === 'string' && keyId.test(s);
+const integer = x => Number.isSafeInteger(x) && x >= 0;
+const check = (ok, code='bad_request', status=400) => {
+  if (!ok) throw Object.assign(new Error(code), {status,code});
+};
+function fields(obj, allowed) {
+  check(obj && typeof obj === 'object' && !Array.isArray(obj)
+    && Object.keys(obj).every(k=>allowed.includes(k)));
+}
+function decode(s, min, max=min) {
+  check(typeof s==='string' && s.length>=min && s.length<=max && /^[A-Za-z0-9_-]+$/.test(s));
+  let raw;
+  try { raw=atob(s.replaceAll('-','+').replaceAll('_','/')); } catch { check(false); }
+  check(btoa(raw).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')===s);
+  return Uint8Array.from(raw, c=>c.charCodeAt(0));
+}
+async function pubKey(jwk) {
+  fields(jwk,['kty','crv','x','y','ext','key_ops']);
+  check(jwk.kty==='EC' && jwk.crv==='P-256');
+  decode(jwk.x,43); decode(jwk.y,43);
+  // Match Rally v1.23.7's sorted public JWK fingerprint exactly.
+  const pub={crv:'P-256',kty:'EC',x:jwk.x,y:jwk.y};
+  const json=JSON.stringify(pub);
+  const hash=await crypto.subtle.digest('SHA-256',utf.encode(json));
+  const id=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+  let key;
+  try { key=await crypto.subtle.importKey('jwk',pub,{name:'ECDSA',namedCurve:'P-256'},false,['verify']); }
+  catch {check(false,'invalid_public_key');}
+  return {id,json,key};
+}
+async function read(req) {
+  check(req.headers.get('Content-Type')?.split(';')[0].trim()==='application/json','json_required',415);
+  const max=262144;
+  check(Number(req.headers.get('Content-Length')||0)<=max,'too_large',413);
+  check(req.body);
+  const reader=req.body.getReader(), buf=new Uint8Array(max);
+  let n=0;
+  for (;;) {
+    const {value,done}=await reader.read();
+    if(done)break;
+    if(n+value.length>max){await reader.cancel();check(false,'too_large',413);}
+    buf.set(value,n); n+=value.length;
+  }
+  try {
+    const raw=new TextDecoder('utf-8',{fatal:true}).decode(buf.subarray(0,n));
+    return {raw,body:JSON.parse(raw)};
+  } catch {check(false,'invalid_json');}
+}
+const columns='seq,event_id AS id,fingerprint,epoch';
+const latest='SELECT coalesce(max(seq),0) AS head FROM sync_events WHERE group_id=?';
+async function sync(req,env,url,route) {
+  const db=env.DB;
+  const st=(sql,...args)=>db.prepare(sql).bind(...args);
+  const {raw,body}=await read(req);
+  fields(body,['group','device','ts','nonce','data']);
+  const {group:g,device:d,ts,nonce,data}=body;
+  check(isID(g)&&isID(d)&&integer(ts));
+  decode(nonce,22);
+  const now=Math.floor(Date.now()/1000);
+  check(Math.abs(ts-now)<=120,'clock_skew',401);
+  const creating=route==='groups',admin=route.startsWith('devices/');
+  const signature=decode(req.headers.get('X-Rally-Signature'),86);
+  let identity,access;
+  if(creating) {
+    fields(data,['pub']);
+    identity=await pubKey(data.pub);
+  } else {
+    access=await st('SELECT * FROM sync_active_devices WHERE group_id=? AND device_id=?',g,d).first();
+    check(access,'not_authorized',403);
+    identity=await pubKey(JSON.parse(access.public_jwk));
+  }
+  const message=['Rally-Sync-v1','POST',url.origin,url.pathname,raw].join('\n');
+  check(identity.id===d && await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},
+    identity.key,signature,utf.encode(message)),'invalid_signature',401);
+  if(admin)check(access.owner_id===d,'owner_required',403);
+  const gate=creating
+    ? 'SELECT 1 FROM sync_enrollments WHERE group_id=? AND owner_id=? AND enabled=1'
+    : 'SELECT 1 FROM sync_active_devices WHERE group_id=? AND device_id=? AND epoch=?'
+      +(admin?' AND owner_id=device_id':'');
+  // Recheck permissions inside the same transaction as reads or writes.
+  const statements=[
+    st('DELETE FROM sync_nonces WHERE rowid IN (SELECT rowid FROM sync_nonces WHERE expires_at<? LIMIT 32)',now),
+    st('INSERT INTO sync_nonces(group_id,device_id,nonce,expires_at,allowed) VALUES (?,?,?,?,EXISTS('+gate+'))',
+       g,d,nonce,ts+180,g,d,...(creating?[]:[access.epoch]))
+  ];
+  const add=(sql,...args)=>statements.push(st(sql,...args));
+  let pageSize,head,after,events,device;
+  if(creating) {
+    add('INSERT INTO sync_groups(group_id,owner_id) VALUES(?,?) ON CONFLICT(group_id) DO NOTHING',g,d);
+    add('INSERT INTO sync_devices(group_id,device_id,public_jwk,approved_by) SELECT group_id,owner_id,?,owner_id FROM sync_groups WHERE group_id=? AND owner_id=? ON CONFLICT(group_id,device_id) DO NOTHING',identity.json,g,d);
+  } else if(route==='devices/register') {
+    fields(data,['pub']);
+    const target=await pubKey(data.pub);
+    device=target.id;
+    add('INSERT INTO sync_devices(group_id,device_id,public_jwk,approved_by) VALUES(?,?,?,?) ON CONFLICT(group_id,device_id) DO NOTHING',g,device,target.json,d);
+    add('SELECT 1 AS ok FROM sync_active_devices WHERE group_id=? AND device_id=?',g,device);
+  } else if(route==='devices/revoke') {
+    fields(data,['device']);
+    device=data.device;
+    check(isID(device)&&device!==d,'invalid_target');
+    add('INSERT INTO sync_revocations(group_id,device_id,revoked_by) SELECT group_id,device_id,? FROM sync_devices WHERE group_id=? AND device_id=? ON CONFLICT(group_id,device_id) DO NOTHING',d,g,device);
+    add('SELECT 1 AS ok FROM sync_revocations WHERE group_id=? AND device_id=?',g,device);
+  } else if(route==='sync/push') {
+    fields(data,['events']);
+    events=data.events;
+    check(Array.isArray(events)&&events.length>=1&&events.length<=16,'batch_size');
+    const ids=new Set();
+    for(const e of events){
+      fields(e,['id','fingerprint','epoch','iv','ciphertext']);
+      check(typeof e.id==='string'&&eventId.test(e.id)&&!ids.has(e.id)&&isID(e.fingerprint));
+      ids.add(e.id);
+      check(e.epoch===access.epoch,'refresh_epoch',409);
+      decode(e.iv,16);decode(e.ciphertext,24,174763);
+      add('INSERT INTO sync_events(group_id,event_id,fingerprint,epoch,iv,ciphertext,submitted_by) VALUES(?,?,?,?,?,?,?) ON CONFLICT(group_id,event_id) DO NOTHING',
+        g,e.id,e.fingerprint,e.epoch,e.iv,e.ciphertext,d);
+    }
+    add('SELECT '+columns+' FROM sync_events WHERE group_id=? AND event_id IN ('+events.map(()=>'?').join(',')+')',g,...ids);
+  } else {
+    const verify=route==='sync/verify';
+    fields(data,verify?['after','through','limit','ack']:['after','through','limit']);
+    after=data.after??0;
+    pageSize=data.limit??(verify?128:12);
+    check(integer(after)&&integer(pageSize)&&pageSize>0&&pageSize<=(verify?256:16));
+    const current=(await st(latest,g).first()).head;
+    head=data.through??current;
+    check(integer(head)&&after<=head&&head<=current,'invalid_cursor',409);
+    if(data.ack!==undefined){
+      check(integer(data.ack)&&data.ack<=current,'invalid_ack');
+      add('INSERT INTO sync_checkpoints(group_id,device_id,acknowledged_seq) SELECT ?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM sync_events WHERE group_id=? AND seq=?) ON CONFLICT(group_id,device_id) DO UPDATE SET acknowledged_seq=excluded.acknowledged_seq,updated_at=unixepoch() WHERE excluded.acknowledged_seq>sync_checkpoints.acknowledged_seq',
+        g,d,data.ack,data.ack,g,data.ack);
+    }
+    if(verify)add('SELECT acknowledged_seq FROM sync_checkpoints WHERE group_id=? AND device_id=?',g,d);
+    add('SELECT '+columns+(verify?'':',iv,ciphertext,submitted_by AS submittedBy')+
+       ' FROM sync_events WHERE group_id=? AND seq>? AND seq<=? ORDER BY seq LIMIT ?',g,after,head,pageSize+1);
+  }
+  add('SELECT epoch FROM sync_active_devices WHERE group_id=? AND device_id=?',g,d);
+  let rows;
+  try {rows=await db.batch(statements);}
+  catch(err) {
+    const msg=String(err.message);
+    if(msg.includes('rally_authorized'))check(false,'not_authorized_or_epoch_changed',403);
+    if(msg.includes('sync_nonces')&&msg.includes('UNIQUE'))check(false,'replay',409);
+    if(msg.includes('sync_events')&&msg.includes('UNIQUE'))check(false,'iv_conflict',409);
+    throw err;
+  }
+  const epoch=rows.at(-1).results[0]?.epoch;
+  check(epoch,'not_authorized',403);
+  const records=rows.at(-2).results;
+  if(creating)return {group:g,owner:d,epoch};
+  if(admin) {
+    check(records.length,route.endsWith('register')?'device_revoked':'unknown_device',409);
+    return {device,epoch};
+  }
+  if(events){
+    const byId=new Map(records.map(r=>[r.id,r]));
+    const receipts=events.map((e,i)=>{
+      const stored=byId.get(e.id);
+      return {id:e.id,seq:stored.seq,fingerprint:stored.fingerprint,
+        status:stored.fingerprint!==e.fingerprint?'conflict':rows[2+i].meta.changes?'stored':'duplicate'};
+    });
+    return {receipts,epoch};
+  }
+  const items=records.slice(0,pageSize);
+  const page={epoch,through:head,next:items.at(-1)?.seq??after,more:records.length>pageSize,items};
+  if(route==='sync/verify')page.ack=rows.at(-3).results[0]?.acknowledged_seq??0;
+  return page;
+}
+export default {
+ async fetch(request,env) {
+  const url=new URL(request.url);
+  const origin=request.headers.get('Origin');
+  const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'};
+  const reply=(body,status=200)=>new Response(body===null?null:JSON.stringify(body),{status,headers});
+  if(origin){
+    if(origin!==(env.RALLY_ORIGIN||'https://krips2.github.io'))return reply({error:'origin_denied'},403);
+    headers['Access-Control-Allow-Origin']=origin;
+    headers['Access-Control-Allow-Headers']='Content-Type, X-Rally-Signature';
+    headers['Access-Control-Allow-Methods']='GET, POST, OPTIONS';
+  }
+  try {
+    const route=url.pathname.slice(4),health=url.pathname==='/health';
+    check(!url.search&&(health||url.pathname.startsWith('/v1/')&&routes.has(route)),'not_found',404);
+    if(request.method==='OPTIONS')return reply(null,204);
+    check(request.method===(health?'GET':'POST'),'method_not_allowed',405);
+    if(env.LIMITER){
+      const res=await env.LIMITER.limit({key:'rally:'+ (request.headers.get('CF-Connecting-IP')||'unknown')});
+      check(res.success,'rate_limited',429);
+    }
+    if(health){
+      const info=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('sync_groups','sync_devices','sync_events','sync_checkpoints','sync_revocations','sync_nonces','sync_enrollments','sync_active_devices','sync_rotate_epoch')").first();
+      const ready=info.n===9&&!!env.LIMITER;
+      return reply({status:ready?'healthy':'setup_required',schema:info.n===9,limiter:!!env.LIMITER,version:1},ready?200:503);
+    }
+    check(env.LIMITER,'limiter_required',503);
+    return reply(await sync(request,env,url,route));
+  }catch(err) {
+    return err.status&&err.code&&typeof err.code==='string'&&Number.isInteger(err.status)
+      ? reply({error:err.code},err.status) : reply({error:'service_unavailable'},503);
+  }
+ }
+};

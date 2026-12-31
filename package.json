@@ -1,0 +1,19 @@
+{
+  "name": "rally-sync",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node test/sync.mjs && node test/sync.mjs --runtime && node test/deploy.mjs",
+    "deploy": "node deploy.mjs",
+    "check:live": "node test/live.mjs",
+    "dev": "wrangler dev --local"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  }
+}
