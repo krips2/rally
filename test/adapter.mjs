@@ -8,6 +8,8 @@ const enrollment=readFileSync(new URL('../migrations/0002_automatic_enrollment.s
 sql.exec(enrollment);sql.exec(enrollment);
 const exchange=readFileSync(new URL('../migrations/0003_device_exchange.sql',import.meta.url),'utf8');
 sql.exec(exchange);sql.exec(exchange);
+const policy=readFileSync(new URL('../migrations/0004_group_cloud_policy.sql',import.meta.url),'utf8');
+sql.exec(policy);sql.exec(policy);
 export const env={
   LIMITER:{limit:async()=>({success:true})},
   DB:{

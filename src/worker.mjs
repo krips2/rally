@@ -1,6 +1,6 @@
 // Rally Cloudflare relay v1. Web Crypto + D1, no external runtime packages.
 const utf = new TextEncoder();
-const routes = new Set(['groups','exchange','exchange/cancel','devices/pending','devices/grant','devices/register','devices/revoke','sync/push',
+const routes = new Set(['groups','group/status','devices/policy','exchange','exchange/cancel','devices/pending','devices/grant','devices/register','devices/revoke','sync/push',
   'sync/pull','sync/verify','sync/rebuild']);
 const keyId = /^[a-f0-9]{64}$/;
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',utf.encode(text))),
@@ -60,6 +60,13 @@ async function sync(req,env,url,route) {
   const db=env.DB;
   const st=(sql,...args)=>db.prepare(sql).bind(...args);
   const {raw,body}=await read(req);
+  if(route==='group/status'){
+    fields(body,['locator']);
+    check(isID(body.locator));
+    // One opaque lookup and no device identifier, enrollment, nonce, or roster.
+    const row=await st('SELECT p.enabled AND e.enabled AS enabled FROM sync_group_policy p JOIN sync_enrollments e ON e.group_id=p.group_id WHERE p.locator=?',body.locator).first();
+    return {managed:!!row,enabled:row?.enabled===1};
+  }
   fields(body,['group','device','ts','nonce','data']);
   const {group:g,device:d,ts,nonce,data}=body;
   check(isID(g)&&isID(d)&&integer(ts));
@@ -124,6 +131,12 @@ async function sync(req,env,url,route) {
     gate+=' AND EXISTS (SELECT 1 FROM sync_exchange WHERE group_id=? AND device_id=? AND request=? AND expires_at>? AND reply IS NULL) AND NOT EXISTS (SELECT 1 FROM sync_revocations WHERE group_id=? AND device_id=?)';
     extra.push(g,target.id,data.request,now,g,target.id);
   }
+  // The administrative suspension check remains independent of the owner switch.
+  // Apply it and the group switch inside every transfer transaction, even for old clients.
+  if(!['devices/policy','devices/revoke','exchange/cancel'].includes(route)){
+    gate+=' AND NOT EXISTS (SELECT 1 FROM sync_group_policy WHERE group_id=? AND enabled=0)';
+    extra.push(g);
+  }
   // Recheck permissions inside the same transaction as reads or writes.
   const statements=[
     st('DELETE FROM sync_nonces WHERE rowid IN (SELECT rowid FROM sync_nonces WHERE expires_at<? LIMIT 32)',now),
@@ -138,7 +151,15 @@ async function sync(req,env,url,route) {
   }
   const add=(sql,...args)=>statements.push(st(sql,...args));
   let pageSize,head,after,events,device;
-  if(pairing){
+  if(route==='devices/policy'){
+    fields(data,['lookup','enabled','initialize']);
+    check(isID(data.lookup)&&typeof data.enabled==='boolean'&&typeof data.initialize==='boolean');
+    const locator=await digest('Rally-Policy-v1/'+g+'/'+data.lookup);
+    // Upgrading an old browser must never override a newer owner decision.
+    add('INSERT INTO sync_group_policy(group_id,locator,enabled) VALUES(?,?,?) ON CONFLICT(group_id) DO UPDATE SET enabled=excluded.enabled WHERE locator=excluded.locator AND ?=0',
+       g,locator,Number(data.enabled),Number(data.initialize));
+    add('SELECT enabled FROM sync_group_policy WHERE group_id=? AND locator=?',g,locator);
+  }else if(pairing){
     add('DELETE FROM sync_exchange WHERE group_id=? AND expires_at<=?',g,now);
     if(route==='exchange/cancel'){
       add('DELETE FROM sync_exchange WHERE group_id=? AND device_id=? AND request=?',g,d,data.request);
@@ -221,6 +242,10 @@ async function sync(req,env,url,route) {
   const epoch=rows.at(-1).results[0]?.epoch;
   check(epoch,'not_authorized',403);
   const records=rows.at(-2).results;
+  if(route==='devices/policy'){
+    check(records.length===1,'policy_conflict',409);
+    return {enabled:records[0].enabled===1,managed:true};
+  }
   if(pairing)return {owner:rows.at(-1).results[0].owner_id,epoch,reply:records[0]?.reply_epoch===epoch?records[0].reply:null};
   if(route==='devices/pending')return {requests:records,registered:rows.at(-3).results.map(row=>row.device),epoch};
   if(creating)return {group:g,owner:d,epoch};
@@ -264,9 +289,9 @@ export default {
       check(res.success,'rate_limited',429);
     }
     if(health){
-      const info=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('sync_groups','sync_devices','sync_events','sync_checkpoints','sync_revocations','sync_nonces','sync_enrollments','sync_active_devices','sync_rotate_epoch','sync_auto_limits','sync_auto_capacity','sync_auto_storage','sync_auto_devices','sync_exchange','sync_exchange_limit','sync_exchange_revoke')").first();
-      const ready=info.n===16&&!!env.LIMITER;
-      return reply({status:ready?'healthy':'setup_required',schema:info.n===16,limiter:!!env.LIMITER,version:1,creatorEnrollment:ready,deviceExchange:ready},ready?200:503);
+      const info=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('sync_groups','sync_devices','sync_events','sync_checkpoints','sync_revocations','sync_nonces','sync_enrollments','sync_active_devices','sync_rotate_epoch','sync_auto_limits','sync_auto_capacity','sync_auto_storage','sync_auto_devices','sync_exchange','sync_exchange_limit','sync_exchange_revoke','sync_group_policy')").first();
+      const ready=info.n===17&&!!env.LIMITER;
+      return reply({status:ready?'healthy':'setup_required',schema:info.n===17,limiter:!!env.LIMITER,version:1,creatorEnrollment:ready,deviceExchange:ready,groupPolicy:ready},ready?200:503);
     }
     check(env.LIMITER,'limiter_required',503);
     return reply(await sync(request,env,url,route));

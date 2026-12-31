@@ -1,6 +1,6 @@
 # Rally Cloudflare sync backend
 
-Rally v1.26.0 uses this Worker and D1 for optional asynchronous sync. Enrollment is per group and device. Local records and WebRTC continue independently.
+Rally v1.27.0 uses this Worker and D1 for optional asynchronous sync. The cloud owner controls the shared group switch. Each member device connects automatically. Local records and WebRTC continue independently.
 
 Keep GitHub Pages on `main`. The Worker entry point is `src/worker.mjs`. Wrangler ignores the static app files inherited from the website branch. Keep this branch separate from the website.
 
@@ -40,13 +40,21 @@ On the original group creator device, open Group & settings → Cloud sync → T
 
 Enrollment is open to any creator of a valid Rally group. The signature proves control of the creator key but does not establish a real-world identity. An individual can have multiple keys. The service allows up to 50 new enrollments in total, 10 per creator, 32 device identities per group including revoked devices, 10,000 records and 5 MiB of encoded ciphertext per group. Pre-existing enrollments are exempt from these new caps. Repeated event IDs do not consume extra storage. A quota failure rolls back the whole affected request. These are resource limits, not billing guarantees. Check Cloudflare usage and capacity regularly. Pausing leaves the stored records and enrollment in place.
 
+### Owner-controlled group sync
+
+Migration 0004 stores one policy per enrolled group. Verify groupPolicy in /health after deployment. The owner publishes the setting with a signed request. When an existing owner opens a group for the first time after upgrading, their previous choice initializes the shared policy. Initialization never replaces an existing policy. Until that visit, older enrollments retain their previous behavior. A member's previous device-specific pause no longer overrides an active group policy.
+
+Member devices check the selected group on startup, reconnect, return to foreground and periodically while open. The status request carries an opaque group-specific locator derived from the group handle and the shared secret. It contains no raw invitation, player name, device ID or score. The Worker still sees connection metadata. The status response only reports whether a policy exists and whether transfers are enabled. A lookup cannot authorize device access.
+
+Turning the group off requires an online owner. A successful update gates transfers, registration and pairing inside D1 transactions for all clients, including earlier versions. Existing records and credentials survive. Re-enabling the group resumes access for eligible devices. Operator suspension always takes precedence. Neither the shared switch nor device exchange changes peer sync.
+
 ### Automatic device exchange
 
-Migration 0003 adds a separate request table and expiry, capacity and revocation controls. After deploying, verify that /health shows deviceExchange as true. The owner and player should both use v1.26.0 or later. Manual pairing remains available for older versions.
+Migration 0003 adds a separate request table and expiry, capacity and revocation controls. After deploying, verify that /health shows deviceExchange as true. The owner and player should both use v1.27.0 or later for the group switch. Manual pairing remains available for older versions.
 
-1. An active player chooses Turn on. Rally saves a fresh, non-exportable ECDH private key on that device and sends a signed public request. The signing key is separate. This request alone gives no read or write access to group records.
+1. An active player opens a cloud-enabled group. Rally saves a fresh, non-exportable ECDH private key on that device and sends a signed public request. The signing key is separate. This request alone gives no read or write access to group records.
 2. When the owner next syncs the group, Rally verifies each request against the local active device roster, the signature, the group and the expiration time. A successful grant registers the device and queues a signed encrypted response in the same transaction. The plaintext group keys stay on the devices.
-3. The player opens the group again. Rally verifies the owner's signed reply, checks the device and request nonce, decrypts the keys and verifies a group record before turning sync on. Acknowledgement clears the response. Uncollected requests expire after seven days, with cleanup on access. Each group has at most 64 pending or uncollected entries. An opted-in player can retry on later visits.
+3. The player opens the group again. Rally verifies the owner's signed reply, checks the device and request nonce, decrypts the keys and verifies a group record before turning sync on. Acknowledgement clears the response. Uncollected requests expire after seven days, with cleanup on access. Each group has at most 64 pending or uncollected entries. Rally retries automatically on later visits.
 
 The owner must already know the player device from group membership. New or recovered devices may need peer sync. Membership becomes the trust boundary for cloud access. Keep invites private and review the roster. The owner must sync to process grants and removals. A paused owner cannot do either. Confirmed device removals trigger revocation and key rotation. A missing local record alone does not trigger permanent revocation. Explicitly revoked identities cannot request access again. Prior downloads cannot be erased. Keep independent local backups.
 
@@ -58,10 +66,12 @@ In Cloudflare, edit the rally-sync Worker variable RALLY_LEGACY_APPROVALS. Appen
 
 ## HTTP interface
 
-Use GET /health or a signed JSON POST. OPTIONS supports browser preflight. All other methods and routes are rejected. The supplied client builds requests with the existing Rally identity. Use the exact origin, with no trailing slash. Each request includes group, device, ts (Unix seconds), nonce (16 random bytes encoded base64url) and data. X-Rally-Signature is a P-256 ECDSA SHA-256 Web Crypto signature, encoded unpadded base64url, over the newline-separated version string Rally-Sync-v1, POST, origin, path and raw JSON. Clock tolerance is 120 seconds. Generate a fresh request and nonce on retries.
+Use GET /health, an unsigned POST for the opaque status check, or a signed JSON POST for all data operations. OPTIONS supports browser preflight. All other methods and routes are rejected. The supplied client builds requests with the existing Rally identity. Use the exact origin, with no trailing slash. Each request includes group, device, ts (Unix seconds), nonce (16 random bytes encoded base64url) and data. X-Rally-Signature is a P-256 ECDSA SHA-256 Web Crypto signature, encoded unpadded base64url, over the newline-separated version string Rally-Sync-v1, POST, origin, path and raw JSON. Clock tolerance is 120 seconds. Generate a fresh request and nonce on retries.
 
 | Route | Data fields | Result |
 |---|---|---|
+| /v1/group/status | locator | Read the group setting without sending a player identity |
+| /v1/devices/policy | lookup, enabled, initialize | Owner sets or initializes group cloud sync |
 | /v1/groups | pub, optional suffix or legacy ID with keyTag | Verify the signed creator claim or an approved legacy owner, then return the group epoch |
 | /v1/exchange | pub, request, until | Post a signed request or retrieve a reply on the same device |
 | /v1/exchange/cancel | pub, request | Withdraw or acknowledge the matching request |
