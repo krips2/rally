@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.24.0 — 31 December 2026
+RALLY — installable static PWA, v1.24.1 — 31 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -802,3 +802,7 @@ Cloud sync is off by default. Demo groups stay local. Use a separate test group 
 3. Keep the original owner device and its browser data. Cloud keys are stored separately from the standard device and group backups. Losing owner keys may make cloud history unreadable. Keep local backups. This pilot is unsuitable as a sole backup.
 4. While Rally is visible, the selected enrolled group checks for changes after edits, on reconnect, on return and about once per minute. Sync now checks both paths. A paused or closed app cannot sync in the background. No transfer of video files, diagnostic logs or private identity keys. Cloudflare stores encrypted signed records, IDs, fingerprints, sequence numbers and operational metadata.
 5. Cloud and peer approvals are separate. Revoke devices explicitly in Cloud devices as well as removing them in Rally. Revocation is permanent for that signing identity. Reapprove the remaining devices after rotation. Removing the local group or pausing transfers does not delete cloud history. To suspend all access set enabled=0 on the group's sync_enrollments row.
+
+## v1.24.1 • 31 December 2026
+
+Open Group & settings → Cloud sync to see the status of each group on this device. Select Set up beside a group. The owner can copy the one-time code for the administrator. Other players send a request to the owner. Use the switch beside a connected group to pause or resume just that group here. Select its name to manage devices or sync manually. Automatic cloud sync runs only for the open group. All new groups start with cloud sync off. Existing settings, peer sync and records are preserved.
