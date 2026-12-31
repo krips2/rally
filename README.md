@@ -1,6 +1,6 @@
 # Rally Cloudflare sync backend
 
-This branch adds a Worker and a D1 database for asynchronous sync. Rally 1.23.7 continues to use local records and WebRTC. The app still needs client integration, group enrollment and secure key distribution before players can sync through Cloudflare.
+Rally v1.25.0 uses this Worker and D1 for optional asynchronous sync. Enrollment is per group and device. Local records and WebRTC continue independently.
 
 Keep GitHub Pages on `main`. The Worker entry point is `src/worker.mjs`. Wrangler ignores the static app files inherited from the website branch. Keep this branch separate from the website.
 
@@ -32,35 +32,21 @@ npm run check:live -- https://rally-sync.YOUR-SUBDOMAIN.workers.dev
 
 The probe checks schema objects, the rate-limit binding and rejection of an empty request. It sends no player records.
 
-## Verify the first D1 migration
+## Automatic creator enrollment
 
-After the production build, open the `rally-sync-db` console in Cloudflare and run this read-only query. A successful first migration returns seven rows, even before any group is enrolled.
+Check GET /health for healthy status and creatorEnrollment set to true after deployment. Migration 0002 adds a quota table, an index and three triggers without rewriting existing groups. The previous API remains available to existing clients.
 
-```sql
-SELECT name FROM sqlite_master
-WHERE type = 'table' AND name IN (
-  'sync_checkpoints',
-  'sync_devices',
-  'sync_enrollments',
-  'sync_events',
-  'sync_groups',
-  'sync_nonces',
-  'sync_revocations'
-)
-ORDER BY name;
-```
+On the original group creator device, open Group & settings → Cloud sync → Turn on and confirm. Only this action registers a group. The signed request carries the creator public key, the last 32 characters of the group ID and a commitment to the locally generated initial key. The Worker reconstructs the group ID with the verified signer ID and checks its hash. It can therefore learn the group ID. No group secret, invitation or encryption key is sent. Existing owner bindings and suspensions are preserved. A failed setup can be retried on the same device. Keep that device and its browser storage.
 
-## Enroll a group after client integration
+Enrollment is open to any creator of a valid Rally group. The signature proves control of the creator key but does not establish a real-world identity. An individual can have multiple keys. The service allows up to 50 new enrollments in total, 10 per creator, 32 device identities per group including revoked devices, 10,000 records and 5 MiB of encoded ciphertext per group. Pre-existing enrollments are exempt from these new caps. Repeated event IDs do not consume extra storage. A quota failure rolls back the whole affected request. These are resource limits, not billing guarantees. Check Cloudflare usage and capacity regularly. Pausing leaves the stored records and enrollment in place.
 
-The Worker starts with no approved groups. The owner device can display the public enrollment identifiers produced by `groupHandle(localGroupId)` and `deviceId(identity.pub)` in `src/client.mjs`. Verify that the device belongs to the group owner or designated legacy administrator. In the D1 console, substitute both actual 64-character lowercase hex values in this one-time operation.
+Other devices still need an approval from the cloud owner. Verify the player and device before releasing the encrypted approval. Keep independent local backups.
 
-```sql
-INSERT INTO sync_enrollments (group_id,owner_id)
-VALUES ('REPLACE_WITH_GROUP_HANDLE','REPLACE_WITH_OWNER_DEVICE_ID')
-ON CONFLICT(group_id) DO NOTHING;
-```
+### Groups without a recorded creator
 
-Only the approved owner can activate the group and register additional devices. The operator must verify both identifiers independently. Do not use the invite secret, player name or an abbreviated ID. No SQL console operations are needed to sync individual records.
+Only use this exception for legacy IDs. The intended owner selects Set up and sends the approval request privately. Independently verify group membership and the intended device with the group. The request is a SHA-256 digest of the legacy group handle and the owner device ID with a protocol prefix. It is specific to that group and device.
+
+In Cloudflare, edit the rally-sync Worker variable RALLY_LEGACY_APPROVALS. Append the verified 64-character request to the comma-separated list, preserving other pending approvals, then deploy the variable change. The player can now select Turn on after approval. Remove that request from the variable after enrollment. The existing binding remains active. No D1 console access is needed. If an owner was already enrolled, use the existing device approval flow instead.
 
 ## HTTP interface
 
@@ -68,7 +54,7 @@ Use GET /health or a signed JSON POST. OPTIONS supports browser preflight. All o
 
 | Route | Data fields | Result |
 |---|---|---|
-| /v1/groups | pub (owner public JWK) | Activate an approved group and get its epoch |
+| /v1/groups | pub, optional suffix or legacy ID with keyTag | Verify the signed creator claim or an approved legacy owner, then return the group epoch |
 | /v1/devices/register | pub (approved device public JWK) | Owner registers one device |
 | /v1/devices/revoke | device (full signing key ID) | Owner revokes one device and advances the epoch once |
 | /v1/sync/push | events (1–16 sealed records) | Per-event stored, duplicate or conflict receipt |
@@ -79,7 +65,7 @@ Use GET /health or a signed JSON POST. OPTIONS supports browser preflight. All o
 ## Client integration requirements
 
 - Use a new random AES-256-GCM key for each group and epoch. Distribute keys only to authorized devices through an authenticated encrypted channel. Key transfer and storage are client work, outside this backend. Keep prior keys for history. Never send group secrets, private signing keys or raw AES keys to the Worker. Revocation blocks future API calls for that device. Advancing an epoch is a signal for clients to rotate keys, it does not itself distribute keys or erase downloaded data. Reconcile Rally device changes with this separate cloud access list before enabling a group.
-- Seal validated signed events on the phone. The server only authenticates the submitter and stores ciphertext, opaque IDs, fingerprint and operational metadata. It cannot check the enclosed event itself. Use unseal, then Rally's own validation, authorization, conflict rules and durable merge before moving a local cursor. The Worker trusts approved devices to submit genuine records. A corrupt or conflicting upload must be investigated rather than overwritten. Retain local copies, encrypted backups and P2P repair. The Worker does not handle videos, logging exports or identity recovery.
+- Seal validated signed events on the phone. The server authenticates the submitter and stores ciphertext, identifiers, fingerprints and operational metadata. It cannot check the enclosed event itself. Use unseal, then Rally's own validation, authorization, conflict rules and durable merge before moving a local cursor. The Worker trusts approved devices to submit genuine records. A corrupt or conflicting upload must be investigated rather than overwritten. Retain local copies, encrypted backups and P2P repair. The Worker does not handle videos, logging exports or identity recovery.
 - Push requests have a 256 KiB JSON cap. A single encrypted item can be at most 128 KiB. Split batches by byte size. A successful HTTP response may contain a conflict receipt. Compare the returned fingerprint and keep mismatches pending. A repeated event sealed with another random IV still deduplicates by its event ID and plaintext signed-record fingerprint.
 - Start pull with the last successfully merged sequence. Reuse the response through value and send after equal to next until more is false. Then begin another pull without through. Use separate local cursors per group and device. Gaps are normal. Page caps are 16 records and 256 manifest entries. For full verification compare every ID and fingerprint from zero against local records. Acknowledgement is client-reported and cannot prove integrity.
 - For rebuild, download all pages into temporary storage, verify them, compare to the local journal, preserve unsent events and merge safely. Never discard local events because they are absent in the cloud. If an invalid cursor follows a D1 restore, verify from zero. Reconcile with peers even when the cloud is available.

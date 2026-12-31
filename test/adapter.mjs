@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 export const sql=new DatabaseSync(':memory:');
 const schema=readFileSync(new URL('../migrations/0001_rally_sync.sql',import.meta.url),'utf8');
 sql.exec(schema);sql.exec(schema);
+const enrollment=readFileSync(new URL('../migrations/0002_automatic_enrollment.sql',import.meta.url),'utf8');
+sql.exec(enrollment);sql.exec(enrollment);
 export const env={
   LIMITER:{limit:async()=>({success:true})},
   DB:{

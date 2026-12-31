@@ -99,4 +99,72 @@ await db.prepare('UPDATE sync_enrollments SET enabled=0').run();
 await api(a,'sync/verify',{},403);
 console.log('PASS revocation, epoch change, disable switch, '+runs+' HTTP checks');
 
+// Exercise the public enrollment route without an admin insert.
+const suffix=crypto.randomUUID().replaceAll('-','');
+const auto=await groupHandle('o'+a.id+suffix);
+const claim={pub:a.pub,suffix,keyTag:'f'.repeat(64)};
+const create=(profile,data,status=200,target=auto)=>api(profile,'groups',data,status,target);
+await create(a,{pub:a.pub},403);
+await create(a,{...claim,suffix:'invalid'},400);
+await create(a,{...claim,keyTag:undefined},400);
+await create(b,{...claim,pub:b.pub},403);
+await create(b,claim,401);
+await create(a,claim,403,g);
+await create(a,{...claim,legacy:local},400);
+await create(a,{pub:a.pub,legacy:local,keyTag:claim.keyTag},403);
+const count=async table=>(await db.prepare('SELECT count(*) AS n FROM '+table).first()).n;
+assert.equal(await count('sync_auto_limits'),0);
+const same=await requestFor(base,'groups',auto,a,claim);
+assert.equal((await check(same.clone())).owner,a.id);
+await check(same.clone(),409);
+await Promise.all([create(a,claim),create(a,claim)]);
+await create(a,{pub:a.pub},403);
+await create(a,{...claim,keyTag:'e'.repeat(64)},403);
+assert.equal(await count('sync_auto_limits'),1);
+await api(a,'devices/register',{pub:b.pub},200,auto);
+await api(b,'sync/pull',{},200,auto);
+for(let i=0;i<30;i++){
+ await db.prepare('INSERT INTO sync_devices(group_id,device_id,public_jwk,approved_by) VALUES(?,?,?,?)').bind(auto,i.toString(16).padStart(64,'0'),JSON.stringify(a.pub),a.id).run();
+}
+assert.equal((await api(a,'devices/register',{pub:c.pub},409,auto)).error,'device_limit');
+await api(a,'devices/register',{pub:b.pub},200,auto);
+await api(c,'sync/pull',{},403,auto);
+const quota=()=>db.prepare('SELECT * FROM sync_auto_limits WHERE group_id=?').bind(auto).first();
+const send=events=>api(a,'sync/push',{events},200,auto);
+assert.equal((await send([first])).receipts[0].status,'stored');
+assert.equal((await send([first])).receipts[0].status,'duplicate');
+assert.equal((await quota()).stored_bytes,first.ciphertext.length);
+await db.prepare('UPDATE sync_auto_limits SET stored_bytes=? WHERE group_id=?').bind(5242880-second.ciphertext.length,auto).run();
+assert.equal((await api(a,'sync/push',{events:[second,third]},409,auto)).error,'storage_limit');
+assert.equal((await quota()).record_count,1);
+assert.equal((await api(a,'sync/pull',{},200,auto)).items.length,1);
+await send([second]);
+assert.equal((await quota()).stored_bytes,5242880);
+await db.prepare('UPDATE sync_enrollments SET enabled=0 WHERE group_id=?').bind(auto).run();
+await create(a,claim,403);
+await api(a,'sync/pull',{},403,auto);
+assert.equal((await db.prepare('SELECT enabled FROM sync_enrollments WHERE group_id=?').bind(auto).first()).enabled,0);
+const pinned=await groupHandle('o'+a.id+'9'.repeat(32));
+await db.prepare('INSERT INTO sync_enrollments(group_id,owner_id) VALUES(?,?)').bind(pinned,b.id).run();
+await create(a,{...claim,suffix:'9'.repeat(32)},403,pinned);
+await create(b,{pub:b.pub},200,pinned);
+assert.equal(await count('sync_auto_limits'),1);
+for(let i=1;i<=10;i++){
+ const s=i.toString(16).padStart(32,'0');
+ const response=await create(a,{...claim,suffix:s},i===10?409:200,await groupHandle('o'+a.id+s));
+ if(i===10)assert.equal(response.error,'owner_limit');
+}
+assert.equal(await count('sync_auto_limits'),10);
+for(let j=0;j<40;j++)await db.prepare('INSERT INTO sync_auto_limits(group_id,owner_id,key_tag) VALUES(?,?,?)').bind(j.toString(16).padStart(64,'0'),(j+1).toString(16).padStart(64,'0'),claim.keyTag).run();
+assert.equal((await create(c,{...claim,pub:c.pub},409,await groupHandle('o'+c.id+suffix))).error,'group_limit');
+assert.equal(await count('sync_auto_limits'),50);
+if(!runtime){
+ const token=(await import('node:crypto')).createHash('sha256').update('Rally-Legacy-v1/'+other+'/'+c.id).digest('hex');
+ const env2={...env,RALLY_LEGACY_APPROVALS:token};
+ await db.prepare('DELETE FROM sync_auto_limits WHERE group_id=?').bind('0'.repeat(64)).run();
+ const legacy=(u,status)=>requestFor(base,'groups',other,u,{pub:u.pub,legacy:'a'.repeat(32),keyTag:claim.keyTag}).then(req=>check(req,status,env2));
+ await legacy(b,403);
+ await legacy(c,200);
+}
+console.log('PASS creator proof, idempotence, separate device access, suspension, quota rollback and group limits, '+runs+' HTTP checks');
 } finally { await runtime?.close(); }
