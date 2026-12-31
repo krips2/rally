@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.25.0 — 31 December 2026
+RALLY — installable static PWA, v1.26.0 — 31 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -798,10 +798,10 @@ v1.23.7 — 29 December 2026 — Session matches and separate leaderboards
 Cloud sync is off by default. Demo groups stay local. Use a separate test group first. Existing scoring, backups and WebRTC still work independently.
 
 1. Open Group & settings → Cloud sync on the original creator device. Tap Turn on next to the group, review the sharing notice and confirm. Rally verifies the creator automatically. Wait for the first upload. Groups with no recorded creator need a one-time approval from the Rally administrator. Choose Set up and send the approval request privately. Use Turn on after approval once approved.
-2. Other devices first join the group and synchronize via peers. Choose Create request, create a request, and send it privately to the owner. The owner verifies the device and its ID, checks the request under Approve a player, then returns the encrypted approval privately. Paste it into the original device within 24 hours.
+2. Once your device is an active member known to the owner, open Group & settings → Cloud sync. Tap Turn on and confirm. Your device posts a signed request. The owner's next successful sync of this group checks membership and sends an encrypted reply. Open the group again later to connect automatically. The two devices can be online at different times. New players still need their membership to reach the owner, for example through peer sync. Use pairing codes for older app versions.
 3. Keep the original owner device and its browser data. Cloud keys are stored separately from the standard device and group backups. Losing owner keys may make cloud history unreadable. Keep local backups. This pilot is unsuitable as a sole backup.
 4. While Rally is visible, the selected enrolled group checks for changes after edits, on reconnect, on return and about once per minute. Sync now checks both paths. A paused or closed app cannot sync in the background. No transfer of video files, diagnostic logs or private identity keys. Cloudflare stores encrypted signed records, IDs, fingerprints, sequence numbers and operational metadata.
-5. Cloud and peer approvals are separate. Revoke devices explicitly in Manage devices as well as removing them in Rally. Revocation is permanent for that signing identity. Reapprove the remaining devices after rotation. Removing the local group or pausing transfers does not delete cloud history. To suspend all access set enabled=0 on the group's sync_enrollments row.
+5. An enabled owner device automatically connects active members on request and revokes removed devices when it next syncs and sees the removal. Keep invitations private. Review the roster, especially before enabling cloud sync. Manage devices still allows explicit revocation. Revocation blocks the device identity permanently and rotates the key for future writes. This does not erase prior copies. Pausing leaves cloud records in place. Older clients may need a pairing code to renew access.
 
 ## v1.25.0 • 31 December 2026
 
