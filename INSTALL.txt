@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.26.0 — 31 December 2026
+RALLY — installable static PWA, v1.27.0 — 31 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -793,16 +793,12 @@ v1.23.7 — 29 December 2026 — Session matches and separate leaderboards
 * Existing sessions without a format choice remain in Doubles. No stored
   scores, player identities or sync records are changed by this update.
 
-## v1.24.0 pilot • 31 December 2026
+## v1.27.0 • 31 December 2026
 
-Cloud sync is off by default. Demo groups stay local. Use a separate test group first. Existing scoring, backups and WebRTC still work independently.
+Cloud sync starts off. It is controlled by the group owner for all active members. Peer sync is independent. Demo groups stay local.
 
-1. Open Group & settings → Cloud sync on the original creator device. Tap Turn on next to the group, review the sharing notice and confirm. Rally verifies the creator automatically. Wait for the first upload. Groups with no recorded creator need a one-time approval from the Rally administrator. Choose Set up and send the approval request privately. Use Turn on after approval once approved.
-2. Once your device is an active member known to the owner, open Group & settings → Cloud sync. Tap Turn on and confirm. Your device posts a signed request. The owner's next successful sync of this group checks membership and sends an encrypted reply. Open the group again later to connect automatically. The two devices can be online at different times. New players still need their membership to reach the owner, for example through peer sync. Use pairing codes for older app versions.
-3. Keep the original owner device and its browser data. Cloud keys are stored separately from the standard device and group backups. Losing owner keys may make cloud history unreadable. Keep local backups. This pilot is unsuitable as a sole backup.
-4. While Rally is visible, the selected enrolled group checks for changes after edits, on reconnect, on return and about once per minute. Sync now checks both paths. A paused or closed app cannot sync in the background. No transfer of video files, diagnostic logs or private identity keys. Cloudflare stores encrypted signed records, IDs, fingerprints, sequence numbers and operational metadata.
-5. An enabled owner device automatically connects active members on request and revokes removed devices when it next syncs and sees the removal. Keep invitations private. Review the roster, especially before enabling cloud sync. Manage devices still allows explicit revocation. Revocation blocks the device identity permanently and rotates the key for future writes. This does not erase prior copies. Pausing leaves cloud records in place. Older clients may need a pairing code to renew access.
-
-## v1.25.0 • 31 December 2026
-
-Cloud sync remains optional, per group and per device. New groups start off. Existing choices, player approvals, peer sync and records are preserved. Automatic checks apply to the open group. A new enrollment is limited to 10 groups per creator and 50 total on this service. Each newly enrolled group has room for up to 5 MiB of encoded ciphertext, 10,000 records and 32 registered device identities including revoked ones. Local records remain available at the limit. Keep the original creator device and its browser storage.
+1. On the original owner device, open Group & settings → Cloud sync. Turn on the desired group and confirm. Groups without a recorded creator still need one-time administrator approval. Keep invitations private and review the roster. The first time an existing cloud owner opens an enrolled group in this release, their previous setting initializes the shared switch.
+2. Players just open the group. Rally checks the setting using a group-specific opaque lookup value. No player details or scores accompany that check. When enabled, an active member device requests keys automatically. The next time the owner syncs the group, Rally checks membership and returns an encrypted reply. The player picks it up automatically on a subsequent sync. The two devices can be online at different times. New players may first need peer sync so the owner knows their membership. Existing versions should update before relying on automatic connection.
+3. Turning off the switch requires an online owner device and stops cloud transfers for the entire group once confirmed. Stored records, keys and earlier downloads are retained. Re-enabling resumes the group. A member's earlier local pause no longer overrides a published group setting.
+4. Keep the owner device and browser storage. Cloud keys are excluded from backups. Cloud sync does not replace local backups. Group removal and revocation processing require the owner to sync. An explicit device revocation is permanent. Previously downloaded records remain. Automatic checks apply to the open group while Rally is visible.
+5. New enrollments have service limits of 10 groups per creator, 50 total, 32 registered device identities per group including revoked devices, 10,000 records and 5 MiB encoded ciphertext per group.

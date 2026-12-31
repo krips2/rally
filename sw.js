@@ -1,10 +1,10 @@
-const RELEASE="1.26.0";
+const RELEASE="1.27.0";
 const SCOPE=self.registration.scope;
 const CACHE_PREFIX="rally-v2-"+encodeURIComponent(SCOPE)+"-";
-const CACHE=CACHE_PREFIX+"bfa096218be0";
+const CACHE=CACHE_PREFIX+"f3021280d1b5";
 const INDEX=new URL("index.html",SCOPE).href;
 const VERSION=new URL("version.json",SCOPE);
-const FILES=["assets/cloud-client-6f5d13db71.js","assets/cloud-a4d8179c3c.js","assets/cloud-ui-51eb6c1002.js","assets/rally-guard-05c67ddbee.js","assets/rally-vision-0a37528ec8.js","assets/feature-requests-e819bc3116.js","assets/highlights-62fece7de0.js","assets/index-b0408e97a6.js","assets/index-fa5087a8ec.css","icon-192.png","icon-512.png","icon-maskable.png","index.html","manifest.webmanifest","version.json"];
+const FILES=["assets/cloud-client-6f5d13db71.js","assets/cloud-2864fa57bd.js","assets/cloud-ui-df61f07f94.js","assets/rally-guard-05c67ddbee.js","assets/rally-vision-0a37528ec8.js","assets/feature-requests-e819bc3116.js","assets/highlights-62fece7de0.js","assets/index-a661f44d81.js","assets/index-fa5087a8ec.css","icon-192.png","icon-512.png","icon-maskable.png","index.html","manifest.webmanifest","version.json"];
 self.addEventListener("install",event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
