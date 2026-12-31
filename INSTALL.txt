@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.23.7 — 29 December 2026
+RALLY — installable static PWA, v1.24.0 — 31 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -792,3 +792,13 @@ v1.23.7 — 29 December 2026 — Session matches and separate leaderboards
   balances. Opening rankings from a session selects its format and session.
 * Existing sessions without a format choice remain in Doubles. No stored
   scores, player identities or sync records are changed by this update.
+
+## v1.24.0 pilot • 31 December 2026
+
+Cloud sync is off by default. Demo groups stay local. Use a separate test group first. Existing scoring, backups and WebRTC still work independently.
+
+1. In the active group, open Online peers & sync history → Cloud sync. The owner can copy the enrollment SQL. The D1 administrator verifies both IDs with the owner and runs it once in rally-sync-db → Console. Then the owner chooses Enable cloud sync and waits for the first successful upload.
+2. Other devices first join the group and synchronize via peers. Choose Connect as a player, create a request, and send it privately to the owner. The owner verifies the device and its ID, checks the request under Approve a device, then returns the encrypted approval privately. Paste it into the original device within 24 hours.
+3. Keep the original owner device and its browser data. Cloud keys are stored separately from the standard device and group backups. Losing owner keys may make cloud history unreadable. Keep local backups. This pilot is unsuitable as a sole backup.
+4. While Rally is visible, the selected enrolled group checks for changes after edits, on reconnect, on return and about once per minute. Sync now checks both paths. A paused or closed app cannot sync in the background. No transfer of video files, diagnostic logs or private identity keys. Cloudflare stores encrypted signed records, IDs, fingerprints, sequence numbers and operational metadata.
+5. Cloud and peer approvals are separate. Revoke devices explicitly in Cloud devices as well as removing them in Rally. Revocation is permanent for that signing identity. Reapprove the remaining devices after rotation. Removing the local group or pausing transfers does not delete cloud history. To suspend all access set enabled=0 on the group's sync_enrollments row.
