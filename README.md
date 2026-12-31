@@ -32,6 +32,24 @@ npm run check:live -- https://rally-sync.YOUR-SUBDOMAIN.workers.dev
 
 The probe checks schema objects, the rate-limit binding and rejection of an empty request. It sends no player records.
 
+## Verify the first D1 migration
+
+After the production build, open the `rally-sync-db` console in Cloudflare and run this read-only query. A successful first migration returns seven rows, even before any group is enrolled.
+
+```sql
+SELECT name FROM sqlite_master
+WHERE type = 'table' AND name IN (
+  'sync_checkpoints',
+  'sync_devices',
+  'sync_enrollments',
+  'sync_events',
+  'sync_groups',
+  'sync_nonces',
+  'sync_revocations'
+)
+ORDER BY name;
+```
+
 ## Enroll a group after client integration
 
 The Worker starts with no approved groups. The owner device can display the public enrollment identifiers produced by `groupHandle(localGroupId)` and `deviceId(identity.pub)` in `src/client.mjs`. Verify that the device belongs to the group owner or designated legacy administrator. In the D1 console, substitute both actual 64-character lowercase hex values in this one-time operation.
