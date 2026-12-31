@@ -40,6 +40,45 @@ export async function release(env, run = wrangler, verify = checkLive, pause = w
   let output;
   try {
     run(['deploy', '--dry-run', '--config', path]);
+    // Temporary integration test. Only two public fingerprints are used.
+    // No private keys enter the build. The test clients use the deployed API.
+    if (run === wrangler) {
+      const group = '697af89d8a34603bbfb50cf91d9a67eff871903d2091a74d949d7f3cf50bfc36';
+      const owner = 'dbef18a2b7886fa1ad152d1fe8b298302749ea78ad14e49307c9c8a3bc2ed67e';
+      const where = "group_id='" + group + "'";
+      const authorized = where + " AND owner_id='" + owner + "'";
+      const tables = ['sync_checkpoints','sync_events','sync_nonces','sync_revocations','sync_devices','sync_groups','sync_enrollments'];
+      const sql = command => {
+        const result = JSON.parse(run(['d1','execute','DB','--remote','--config',path,'--json','--command',command], true));
+        if (!result.length || !result.every(r => r.success)) throw new Error('D1 test command failed.');
+        return result.at(-1).results[0]?.n;
+      };
+      const rows = 'SELECT ' + tables.map(t => '(SELECT count(*) FROM ' + t + ' WHERE ' + where + ')').join('+') + ' AS n';
+      if (sql(rows) !== 0) throw new Error('Test group is not new. Refusing to proceed.');
+      const cleanup = tables.map(t => 'DELETE FROM ' + t + ' WHERE ' + where +
+        ' AND EXISTS (SELECT 1 FROM sync_enrollments WHERE ' + authorized + ')').join(';') + ';' + rows;
+      try {
+        sql("INSERT INTO sync_enrollments (group_id,owner_id) VALUES ('" + group + "','" + owner + "')");
+        console.log('Enrolled one synthetic group. Waiting for the test checkpoint.');
+        const until = Date.now() + 240000;
+        while (Date.now() < until) {
+          await pause(12000);
+          if (sql("SELECT count(*) AS n FROM sync_checkpoints WHERE " + where + " AND device_id='" + owner + "'") === 1) return;
+        }
+        throw new Error('No checkpoint was received in the test window.');
+      } finally {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            if (sql(cleanup) !== 0) throw new Error('Synthetic rows remain.');
+            console.log('All seven tables verified clear of synthetic test rows.');
+            break;
+          } catch (err) {
+            if (attempt === 2) throw err;
+            await pause(3000);
+          }
+        }
+      }
+    }
     run(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', path]);
     output = stripVTControlCharacters(run(['deploy', '--keep-vars', '--config', path], true));
     console.log(output);
