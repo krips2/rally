@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.27.1 — 31 December 2026
+RALLY — installable static PWA, v1.27.2 — 31 December 2026
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -806,3 +806,7 @@ Cloud sync starts off. It is controlled by the group owner for all active member
 ## v1.27.1 • 31 December 2026
 
 Cloud settings now use automatic player connections exclusively. Owners can still turn cloud sync on or off for the group, sync immediately and manage connected devices. Existing records and device connections are preserved.
+
+## v1.27.2 • 31 December 2026
+
+Cloud sync shows the owner’s name beneath each group and marks your own name with “(you)”. Rally reads names from each group’s local roster. Groups without a recorded owner are labeled accordingly. This display change leaves membership, cloud access and sync preferences intact.
