@@ -1,4 +1,4 @@
-RALLY — installable static PWA, v1.27.2 — 31 December 2026
+RALLY — installable static PWA, v1.28.0 — 1 January 2027
 ----------------------------------
 Deploy all files in this archive together at one HTTPS URL. No server-side code,
 database, environment variables, service accounts or API keys are required.
@@ -810,3 +810,7 @@ Cloud settings now use automatic player connections exclusively. Owners can stil
 ## v1.27.2 • 31 December 2026
 
 Cloud sync shows the owner’s name beneath each group and marks your own name with “(you)”. Rally reads names from each group’s local roster. Groups without a recorded owner are labeled accordingly. This display change leaves membership, cloud access and sync preferences intact.
+
+## v1.28.0 • 1 January 2027
+
+A creator who recovered their profile on a replacement phone can turn on cloud sync for the first time after approval. Rally verifies the signed recovery records. Members may need to sync with a peer to see the approval. For older groups without a recorded creator, the first active member to confirm becomes cloud owner. Existing cloud ownership and encrypted records remain tied to the original cloud setup. Keep the owner device and its data. Peer sync continues independently.
