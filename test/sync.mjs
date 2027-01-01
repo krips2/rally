@@ -230,6 +230,53 @@ assert.equal(await count('sync_auto_limits'),10);
 for(let j=0;j<40;j++)await db.prepare('INSERT INTO sync_auto_limits(group_id,owner_id,key_tag) VALUES(?,?,?)').bind(j.toString(16).padStart(64,'0'),(j+1).toString(16).padStart(64,'0'),claim.keyTag).run();
 assert.equal((await create(c,{...claim,pub:c.pub},409,await groupHandle('o'+c.id+suffix))).error,'group_limit');
 assert.equal(await count('sync_auto_limits'),50);
+// First setup on a recovered phone and an ownerless pre-creator group.
+{
+ const hash=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(bytes=>Buffer.from(bytes).toString('hex'));
+ const lookup='d'.repeat(64),keyTag=claim.keyTag;
+ async function signed(user,group,clock,type,payload){
+   const rec={v:1,group,id:crypto.randomUUID(),clock,actor:user.id,type,payload,pub:user.pub};
+   const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},user.key,new TextEncoder().encode(canonical(rec)));
+   return {...rec,signature:Buffer.from(sig).toString('base64url')};
+ }
+ async function recovered(gid){
+   const request=await signed(b,gid,2,'recovery-request',{player:a.id,base:a.id});
+   const approval=await signed(c,gid,3,'recovery-approve',{request:request.id});
+   return {pub:b.pub,keyTag,bootstrap:{gid,kind:'recovery',lookup,proof:[{request,approval}]}};
+ }
+ const route=async (gid,id)=>hash('Rally-Bootstrap-v1/'+await groupHandle(gid)+'/'+lookup+'/'+id);
+ const gid='o'+a.id+'7'.repeat(32),record=await recovered(gid),dest=await route(gid,b.id);
+ const trySetup=(data,status)=>create(b,data,status,dest);
+ const {request,approval}=record.bootstrap.proof[0];
+ const tryPair=(approval,status)=>trySetup({...record,bootstrap:{...record.bootstrap,proof:[{request,approval}]}},status);
+ await tryPair({...approval,clock:6},403);
+ await tryPair(await signed(b,gid,3,'recovery-approve',{request:request.id}),403);
+ await tryPair(await signed(c,gid,3,'recovery-reject',{request:request.id}),400);
+ await tryPair(await signed(c,gid,3,'recovery-approve',{request:crypto.randomUUID()}),403);
+ await create(c,{...record,pub:c.pub},403,dest);
+ await create(b,record,403,await groupHandle(gid));
+ const previous='o'+a.id+suffix;
+ await create(b,await recovered(previous),403,await route(previous,b.id));
+ for(const i of [0,1,2])await db.prepare('DELETE FROM sync_auto_limits WHERE group_id=?').bind(i.toString(16).padStart(64,'0')).run();
+ await create(b,await recovered(previous),403,await route(previous,b.id));
+ assert.equal(await count('sync_auto_limits'),47);
+ await trySetup(record,200);
+ await trySetup(record,200);
+ await trySetup({...record,keyTag:'0'.repeat(64)},403);
+ await create(a,{...claim,suffix:gid.slice(-32),lookup},403,await groupHandle(gid));
+ const policy={base:await groupHandle(gid),lookup,initialize:false,enabled:false};
+ assert.equal((await api(b,'devices/policy',policy,200,dest)).enabled,false);
+ await trySetup(record,403);
+ assert.equal((await api(b,'devices/policy',{...policy,enabled:true},200,dest)).enabled,true);
+ const older='v'.repeat(32),oldRoute=await route(older,'legacy');
+ const take=(u,gid,status)=>route(gid,'legacy').then(r=>create(u,{pub:u.pub,keyTag,bootstrap:{kind:'claim',gid,lookup}},status,r));
+ await take(b,local,403);
+ await take(c,older,200);
+ await take(b,older,403);
+ await api(b,'sync/pull',{},403,oldRoute);
+ assert.equal(await count('sync_auto_limits'),49);
+ console.log('PASS signed recovery, stale and conflicting setups, existing enrollment rollback, pause, retry and first legacy owner');
+}
 if(!runtime){
  const token=(await import('node:crypto')).createHash('sha256').update('Rally-Legacy-v1/'+other+'/'+c.id).digest('hex');
  const env2={...env,RALLY_LEGACY_APPROVALS:token};

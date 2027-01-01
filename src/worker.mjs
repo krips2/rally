@@ -36,6 +36,52 @@ async function pubKey(jwk) {
   catch {check(false,'invalid_public_key');}
   return {id,json,key};
 }
+const canon=v=>v===null||typeof v!=='object'?JSON.stringify(v):
+ Array.isArray(v)?'['+v.map(canon).join(',')+']':
+ '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}';
+// Validate the signed chain. Rally clients separately replay group membership
+// and accept only the locally approved, currently active recovery signer.
+async function recoveryEvent(event,gid,type){
+  fields(event,['v','group','id','clock','actor','type','payload','pub','signature']);
+  const {signature,...record}=event;
+  check(record.v===1&&record.group===gid&&record.type===type&&integer(record.clock)
+    &&typeof record.id==='string'&&eventId.test(record.id));
+  const {key,id}=await pubKey(record.pub);
+  check(id===record.actor&&await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},
+    key,decode(signature,86),utf.encode(canon(record))),'invalid_recovery',403);
+}
+async function firstSetup(input,g,d){
+  fields(input,['kind','gid','lookup','proof']);
+  const {gid,lookup,kind,proof}=input;
+  check(isID(lookup)&&typeof gid==='string');
+  if(kind==='claim'){
+    check(/^[a-z0-9]{32}$/.test(gid)&&proof===undefined);
+  }else{
+    const creator=/^o([a-f0-9]{64})[a-f0-9]{32}$/.exec(gid)?.[1];
+    check(kind==='recovery'&&creator&&creator!==d&&Array.isArray(proof)&&proof.length>0&&proof.length<=8);
+    let last=creator,clock=0;
+    const seen=new Set([creator]);
+    for(const pair of proof){
+      fields(pair,['request','approval']);
+      const {request,approval}=pair;
+      await recoveryEvent(request,gid,'recovery-request');
+      await recoveryEvent(approval,gid,'recovery-approve');
+      fields(request.payload,['player','base']);
+      fields(approval.payload,['request']);
+      check(request.payload.player===creator&&request.payload.base===last&&!seen.has(request.actor)
+        &&approval.actor!==request.actor&&approval.payload.request===request.id
+        &&request.clock>clock&&approval.clock>request.clock,'invalid_recovery',403);
+      last=request.actor;
+      seen.add(last);
+      clock=approval.clock;
+    }
+    check(last===d,'invalid_recovery',403);
+  }
+  const base=await digest('Rally-Sync-v1/group/'+gid);
+  const route=await digest('Rally-Bootstrap-v1/'+base+'/'+lookup+'/'+(kind==='claim'?'legacy':d));
+  check(route===g,'invalid_route',403);
+  return {base,locator:await digest('Rally-Policy-v1/'+base+'/'+lookup)};
+}
 async function read(req) {
   check(req.headers.get('Content-Type')?.split(';')[0].trim()==='application/json','json_required',415);
   const max=262144;
@@ -61,11 +107,13 @@ async function sync(req,env,url,route) {
   const st=(sql,...args)=>db.prepare(sql).bind(...args);
   const {raw,body}=await read(req);
   if(route==='group/status'){
-    fields(body,['locator']);
+    fields(body,['locator','resolve']);
+    check(body.resolve===undefined||body.resolve===true);
     check(isID(body.locator));
     // One opaque lookup and no device identifier, enrollment, nonce, or roster.
-    const row=await st('SELECT p.enabled AND e.enabled AS enabled FROM sync_group_policy p JOIN sync_enrollments e ON e.group_id=p.group_id WHERE p.locator=?',body.locator).first();
-    return {managed:!!row,enabled:row?.enabled===1};
+    const row=await st('SELECT p.group_id,e.owner_id,p.enabled AND e.enabled AS enabled FROM sync_group_policy p JOIN sync_enrollments e ON e.group_id=p.group_id WHERE p.locator=?',body.locator).first();
+    return {managed:!!row,enabled:row?.enabled===1,
+      ...(body.resolve&&row?{tag:await digest('Rally-Route-v1/'+row.group_id),ownerTag:await digest('Rally-Owner-v1/'+row.group_id+'/'+row.owner_id)}:{})};
   }
   fields(body,['group','device','ts','nonce','data']);
   const {group:g,device:d,ts,nonce,data}=body;
@@ -83,7 +131,7 @@ async function sync(req,env,url,route) {
     check(typeof data.request==='string'&&data.request.length>=100&&data.request.length<=2048&&/^R1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]{86}$/.test(data.request));
     if(route==='exchange')check(integer(data.until)&&data.until>now&&data.until<=now+604920);
   }else if(creating) {
-    fields(data,['pub','suffix','keyTag','legacy']);
+    fields(data,['pub','suffix','keyTag','legacy','bootstrap','lookup']);
     identity=await pubKey(data.pub);
   } else {
     access=await st('SELECT * FROM sync_active_devices WHERE group_id=? AND device_id=?',g,d).first();
@@ -96,11 +144,18 @@ async function sync(req,env,url,route) {
   if(admin)check(access.owner_id===d,'owner_required',403);
   // A signed creator suffix binds the requesting key to the exact Rally group.
   // Older clients and pre-approved groups still use the existing enrollment gate.
-  let enroll=false;
+  let enroll=false,setup,locator;
   if(creating){
     const proof=data.suffix!==undefined, legacy=data.legacy!==undefined;
-    check(!(proof&&legacy));
-    if(proof){
+    const special=data.bootstrap!==undefined;
+    check(Number(proof)+Number(legacy)+Number(special)<=1);
+    check(data.lookup===undefined||(proof&&isID(data.lookup)));
+    if(special){
+      setup=await firstSetup(data.bootstrap,g,d);
+      locator=setup.locator;
+      enroll=true;
+    }else if(proof){
+      if(data.lookup)locator=await digest('Rally-Policy-v1/'+g+'/'+data.lookup);
       check(typeof data.suffix==='string'&&/^[a-f0-9]{32}$/.test(data.suffix));
       check(await digest('Rally-Sync-v1/group/o'+d+data.suffix)===g,'creator_required',403);
       enroll=true;
@@ -110,7 +165,7 @@ async function sync(req,env,url,route) {
       const approval=await digest('Rally-Legacy-v1/'+g+'/'+d);
       enroll=(env.RALLY_LEGACY_APPROVALS||'').split(/[\s,]+/).includes(approval);
     }
-    check(proof||legacy?isID(data.keyTag):data.keyTag===undefined);
+    check(proof||legacy||special?isID(data.keyTag):data.keyTag===undefined);
   }
   // A signed applicant may only post or collect its own request. Recheck suspension,
   // recipient revocation and the exact pending request in the same D1 transaction.
@@ -123,6 +178,13 @@ async function sync(req,env,url,route) {
       +(admin?' AND owner_id=device_id':'');
   let target;
   const extra=pairing?[g,d]:creating?[g,d,data.keyTag||'']:[access.epoch];
+  // The authorization constraint rolls the entire batch back on a conflict.
+  // Never replace even a paused or pre-policy enrollment.
+  const available=(setup?' AND NOT EXISTS (SELECT 1 FROM sync_enrollments WHERE group_id=?)':'')
+    +(locator?' AND NOT EXISTS (SELECT 1 FROM sync_group_policy WHERE locator=? AND group_id<>?)':'');
+  const availabilityArgs=[...(setup?[setup.base]:[]),...(locator?[locator,g]:[])];
+  gate+=available;
+  extra.push(...availabilityArgs);
   if(route==='devices/grant'){
     fields(data,['pub','request','reply','epoch']);
     target=await pubKey(data.pub);
@@ -145,18 +207,21 @@ async function sync(req,env,url,route) {
   ];
   if(enroll){
     statements.unshift(
-      st('INSERT INTO sync_auto_limits(group_id,owner_id,key_tag) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM sync_enrollments WHERE group_id=?) ON CONFLICT(group_id) DO NOTHING',g,d,data.keyTag,g),
+      st('INSERT INTO sync_auto_limits(group_id,owner_id,key_tag) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM sync_enrollments WHERE group_id=?)'+available+' ON CONFLICT(group_id) DO NOTHING',g,d,data.keyTag,g,...availabilityArgs),
       st('INSERT INTO sync_enrollments(group_id,owner_id) SELECT group_id,owner_id FROM sync_auto_limits WHERE group_id=? AND owner_id=? AND key_tag=? ON CONFLICT(group_id) DO NOTHING',g,d,data.keyTag)
     );
   }
   const add=(sql,...args)=>statements.push(st(sql,...args));
   let pageSize,head,after,events,device;
   if(route==='devices/policy'){
-    fields(data,['lookup','enabled','initialize']);
+    fields(data,['lookup','enabled','initialize','base']);
+    check(data.base===undefined||isID(data.base));
     check(isID(data.lookup)&&typeof data.enabled==='boolean'&&typeof data.initialize==='boolean');
-    const locator=await digest('Rally-Policy-v1/'+g+'/'+data.lookup);
+    const locator=await digest('Rally-Policy-v1/'+(data.base||g)+'/'+data.lookup);
     // Upgrading an old browser must never override a newer owner decision.
-    add('INSERT INTO sync_group_policy(group_id,locator,enabled) VALUES(?,?,?) ON CONFLICT(group_id) DO UPDATE SET enabled=excluded.enabled WHERE locator=excluded.locator AND ?=0',
+    if(data.base)add('UPDATE sync_group_policy SET enabled=? WHERE group_id=? AND locator=? AND ?=0',
+       Number(data.enabled),g,locator,Number(data.initialize));
+    else add('INSERT INTO sync_group_policy(group_id,locator,enabled) VALUES(?,?,?) ON CONFLICT(group_id) DO UPDATE SET enabled=excluded.enabled WHERE locator=excluded.locator AND ?=0',
        g,locator,Number(data.enabled),Number(data.initialize));
     add('SELECT enabled FROM sync_group_policy WHERE group_id=? AND locator=?',g,locator);
   }else if(pairing){
@@ -179,6 +244,7 @@ async function sync(req,env,url,route) {
     add('SELECT 1 AS ok FROM sync_active_devices WHERE group_id=? AND device_id=?',g,device);
   }else if(creating) {
     add('INSERT INTO sync_groups(group_id,owner_id) VALUES(?,?) ON CONFLICT(group_id) DO NOTHING',g,d);
+    if(setup)add('INSERT INTO sync_group_policy(group_id,locator,enabled) VALUES(?,?,1) ON CONFLICT(group_id) DO NOTHING',g,locator);
     add('INSERT INTO sync_devices(group_id,device_id,public_jwk,approved_by) SELECT group_id,owner_id,?,owner_id FROM sync_groups WHERE group_id=? AND owner_id=? ON CONFLICT(group_id,device_id) DO NOTHING',identity.json,g,d);
   } else if(route==='devices/register') {
     fields(data,['pub']);
@@ -291,7 +357,7 @@ export default {
     if(health){
       const info=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('sync_groups','sync_devices','sync_events','sync_checkpoints','sync_revocations','sync_nonces','sync_enrollments','sync_active_devices','sync_rotate_epoch','sync_auto_limits','sync_auto_capacity','sync_auto_storage','sync_auto_devices','sync_exchange','sync_exchange_limit','sync_exchange_revoke','sync_group_policy')").first();
       const ready=info.n===17&&!!env.LIMITER;
-      return reply({status:ready?'healthy':'setup_required',schema:info.n===17,limiter:!!env.LIMITER,version:1,creatorEnrollment:ready,deviceExchange:ready,groupPolicy:ready},ready?200:503);
+      return reply({status:ready?'healthy':'setup_required',schema:info.n===17,limiter:!!env.LIMITER,version:1,creatorEnrollment:ready,deviceExchange:ready,groupPolicy:ready,recoveryEnrollment:ready},ready?200:503);
     }
     check(env.LIMITER,'limiter_required',503);
     return reply(await sync(request,env,url,route));

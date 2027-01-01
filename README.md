@@ -1,6 +1,6 @@
 # Rally Cloudflare sync backend
 
-Rally v1.27.0 uses this Worker and D1 for optional asynchronous sync. The cloud owner controls the shared group switch. Each member device connects automatically. Local records and WebRTC continue independently.
+Rally v1.28.0 uses this Worker and D1 for optional asynchronous sync. The cloud owner controls the shared group switch. Each member device connects automatically. Local records and WebRTC continue independently.
 
 Keep GitHub Pages on `main`. The Worker entry point is `src/worker.mjs`. Wrangler ignores the static app files inherited from the website branch. Keep this branch separate from the website.
 
@@ -44,7 +44,7 @@ Enrollment is open to any creator of a valid Rally group. The signature proves c
 
 Migration 0004 stores one policy per enrolled group. Verify groupPolicy in /health after deployment. The owner publishes the setting with a signed request. When an existing owner opens a group for the first time after upgrading, their previous choice initializes the shared policy. Initialization never replaces an existing policy. Until that visit, older enrollments retain their previous behavior. A member's previous device-specific pause no longer overrides an active group policy.
 
-Member devices check the selected group on startup, reconnect, return to foreground and periodically while open. The status request carries an opaque group-specific locator derived from the group handle and the shared secret. It contains no raw invitation, player name, device ID or score. The Worker still sees connection metadata. The status response only reports whether a policy exists and whether transfers are enabled. A lookup cannot authorize device access.
+Member devices check the selected group on startup, reconnect, return to foreground and periodically while open. The status request carries an opaque group-specific locator derived from the group handle and the shared secret. It contains no raw invitation, player name, device ID or score. The Worker still sees connection metadata. The status response reports whether a policy exists and whether transfers are enabled. With resolve enabled, it includes opaque hashes for matching the route and recognizing an interrupted owner setup. A lookup cannot authorize device access.
 
 Turning the group off requires an online owner. A successful update gates transfers, registration and pairing inside D1 transactions for all clients, including earlier versions. Existing records and credentials survive. Re-enabling the group resumes access for eligible devices. Operator suspension always takes precedence. Neither the shared switch nor device exchange changes peer sync.
 
@@ -58,11 +58,15 @@ Migration 0003 adds a separate request table and expiry, capacity and revocation
 
 The owner must already know the player device from group membership. New or recovered devices may need peer sync. Membership becomes the trust boundary for cloud access. Keep invites private and review the roster. The owner must sync to process grants and removals. A paused owner cannot do either. Confirmed device removals trigger revocation and key rotation. A missing local record alone does not trigger permanent revocation. Explicitly revoked identities cannot request access again. Prior downloads cannot be erased. Keep independent local backups.
 
-### Groups without a recorded creator
+### First setup after profile recovery or in an ownerless group
 
-Only use this exception for legacy IDs. The intended owner selects Set up and sends the approval request privately. Independently verify group membership and the intended device with the group. The request is a SHA-256 digest of the legacy group handle and the owner device ID with a protocol prefix. It is specific to that group and device.
+In v1.28.0 the active creator can use Turn on from the phone that completed profile recovery. Rally replays group membership locally and requires an approved recovery to the current primary signing key. The Worker receives the signed recovery requests and approvals, including group and public device identifiers. It verifies both signatures and the chain from the creator to the requesting phone (up to eight recoveries). Names, scores, private keys and group secrets stay out of the setup proof. The proof is checked in memory.
 
-In Cloudflare, edit the rally-sync Worker variable RALLY_LEGACY_APPROVALS. Append the verified 64-character request to the comma-separated list, preserving other pending approvals, then deploy the variable change. The player can now select Turn on after approval. Remove that request from the variable after enrollment. The existing binding remains active. No D1 console access is needed. If an owner was already enrolled, use the existing device approval flow instead.
+In groups with a legacy ID and no recorded creator, an active member selects Set up and confirms Become cloud owner and turn on sync. The first successful claim controls the group. Existing cloud setups continue to use their original devices and keys. No operator action is required for first setup.
+
+The Worker lacks a roster before initial sync. It cannot independently establish a signer's membership. Keep invites private. Anyone holding the shared secret could attempt to reserve the first policy using a modified client. Rally checks the active roster before setup and before accepting keys. A recovered route is bound to the locally approved signer and the group lookup. If the phone lacks the approval, sync with an up-to-date peer. A conflicting policy blocks setup. Preserve existing browser storage and investigate any unexpected conflict.
+
+The enrollment transaction checks the original enrollment and shared policy, including suspended and paused groups. It pins the first cloud key commitment and reserves the policy atomically. Profile recovery does not transfer an existing cloud owner's role or restore encryption keys. Keep the original owner device and browser data.
 
 ## HTTP interface
 
@@ -70,9 +74,9 @@ Use GET /health, an unsigned POST for the opaque status check, or a signed JSON 
 
 | Route | Data fields | Result |
 |---|---|---|
-| /v1/group/status | locator | Read the group setting without sending a player identity |
-| /v1/devices/policy | lookup, enabled, initialize | Owner sets or initializes group cloud sync |
-| /v1/groups | pub, optional suffix or legacy ID with keyTag | Verify the signed creator claim or an approved legacy owner, then return the group epoch |
+| /v1/group/status | locator, optional resolve | Read the group setting without sending a player identity |
+| /v1/devices/policy | lookup, enabled, initialize, optional base | Owner sets or initializes group cloud sync |
+| /v1/groups | pub, keyTag and suffix with optional lookup, bootstrap, or prior legacy approval | Verify first setup or reuse an existing owner binding and return the group epoch |
 | /v1/exchange | pub, request, until | Post a signed request or retrieve a reply on the same device |
 | /v1/exchange/cancel | pub, request | Withdraw or acknowledge the matching request |
 | /v1/devices/pending | empty | Owner fetches pending requests and active cloud IDs |
